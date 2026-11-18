@@ -42,6 +42,7 @@ opt.termguicolors = true
 opt.signcolumn = "yes"
 opt.updatetime = 250
 opt.timeoutlen = 300
+opt.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,winpos,terminal,localoptions"
 
 -- 2. Keymaps
 local map = vim.keymap.set
@@ -62,8 +63,8 @@ map("n", "<leader>d", ":!d2 --watch %<CR>", { desc = "D2: Live Browser Preview" 
 map("n", "<leader>l", ":.lua<CR>", { desc = "Execute current line as Lua" })
 map("n", "]q", ":cnext<cr>zz", { desc = "Next Quickfix Item" })
 map("n", "[q", ":cprev<cr>zz", { desc = "Previous Quickfix Item" })
-map("n", "]d", vim.diagnostic.goto_next, { desc = "Next Diagnostic" })
-map("n", "[d", vim.diagnostic.goto_prev, { desc = "Previous Diagnostic" })
+map("n", "]d", function() vim.diagnostic.jump({ count = 1, float = true }) end, { desc = "Next Diagnostic" })
+map("n", "[d", function() vim.diagnostic.jump({ count = -1, float = true }) end, { desc = "Previous Diagnostic" })
 map("n", "<leader>e", vim.diagnostic.open_float, { desc = "Line Diagnostics" })
 map("n", "<leader>q", vim.diagnostic.setloclist, { desc = "Buffer Diagnostics List" })
 map("n", "<F7>", ":make!<cr>", { desc = "Run Make" })
@@ -300,7 +301,7 @@ local plugins = {
                 return table.concat(path, " > ")
             end
             require("lualine").setup({
-                options = { theme = "catppuccin", component_separators = "|", section_separators = "" },
+                options = { theme = "catppuccin-nvim", component_separators = "|", section_separators = "" },
                 sections = {
                     lualine_c = {
                         { "filename", path = 1 },
@@ -364,12 +365,38 @@ local plugins = {
     -- Treesitter & Context
     {
         "nvim-treesitter/nvim-treesitter",
+        lazy = false,
         build = ":TSUpdate",
         config = function()
-            require("nvim-treesitter.config").setup({
-                ensure_installed = { "c", "cpp", "java", "lua", "python", "javascript", "typescript", "go", "scala", "markdown", "org", "bash", "rust", "d2", "quint", "terraform", "hcl" },
-                highlight = { enable = true, additional_vim_regex_highlighting = { "org" } },
-            })
+            local ensure_installed = {
+                "c", "cpp", "java", "lua", "python", "javascript", "typescript",
+                "go", "scala", "markdown", "markdown_inline", "bash", "rust", "terraform", "hcl"
+            }
+            local has_configs, ts_configs = pcall(require, "nvim-treesitter.configs")
+            if has_configs then
+                ts_configs.setup({
+                    ensure_installed = ensure_installed,
+                    highlight = { enable = true, additional_vim_regex_highlighting = { "org" } },
+                })
+            else
+                require("nvim-treesitter").setup({
+                    install_dir = vim.fn.stdpath("data") .. "/site",
+                })
+                if vim.fn.executable("tree-sitter") == 1 then
+                    local ok_parsers, parsers = pcall(require, "nvim-treesitter.parsers")
+                    if ok_parsers then
+                        local valid = vim.tbl_filter(function(lang)
+                            return parsers[lang] ~= nil
+                        end, ensure_installed)
+                        require("nvim-treesitter").install(valid)
+                    end
+                end
+                vim.api.nvim_create_autocmd("FileType", {
+                    callback = function(args)
+                        pcall(vim.treesitter.start, args.buf)
+                    end,
+                })
+            end
         end,
     },
     { "nvim-treesitter/nvim-treesitter-context", opts = { max_lines = 3 } },
@@ -380,34 +407,54 @@ local plugins = {
         "neovim/nvim-lspconfig",
         dependencies = { "williamboman/mason.nvim", "williamboman/mason-lspconfig.nvim", "hrsh7th/cmp-nvim-lsp" },
         config = function()
+            local capabilities = require("cmp_nvim_lsp").default_capabilities()
             require("mason").setup()
-            require("mason-lspconfig").setup({
-                ensure_installed = { "clangd", "lua_ls", "pyright", "ts_ls", "gopls", "terraformls" },
-                handlers = {
-                    function(server_name)
-                        require("lspconfig")[server_name].setup({
-                            capabilities = require("cmp_nvim_lsp")
-                                .default_capabilities()
-                        })
-                    end,
-                },
-            })
 
-            local lspconfig, configs = require("lspconfig"), require("lspconfig.configs")
-            if not configs.quint then
-                configs.quint = {
-                    default_config = {
-                        cmd = { "quint-language-server", "--stdio" },
-                        filetypes = { "quint" },
-                        root_dir = function(fname)
-                            return lspconfig.util.find_git_ancestor(fname) or
-                                vim.loop.os_homedir()
+            if vim.lsp and vim.lsp.config then
+                vim.lsp.config("*", {
+                    capabilities = capabilities,
+                })
+                require("mason-lspconfig").setup({
+                    ensure_installed = { "clangd", "lua_ls", "pyright", "ts_ls", "gopls", "terraformls" },
+                    automatic_enable = true,
+                })
+                vim.lsp.config("quint", {
+                    cmd = { "quint-language-server", "--stdio" },
+                    filetypes = { "quint" },
+                    root_markers = { ".git" },
+                    capabilities = capabilities,
+                })
+                if vim.fn.executable("quint-language-server") == 1 then
+                    vim.lsp.enable("quint")
+                end
+            else
+                require("mason-lspconfig").setup({
+                    ensure_installed = { "clangd", "lua_ls", "pyright", "ts_ls", "gopls", "terraformls" },
+                    handlers = {
+                        function(server_name)
+                            require("lspconfig")[server_name].setup({
+                                capabilities = capabilities,
+                            })
                         end,
-                        settings = {},
                     },
-                }
+                })
+
+                local lspconfig, configs = require("lspconfig"), require("lspconfig.configs")
+                if not configs.quint then
+                    configs.quint = {
+                        default_config = {
+                            cmd = { "quint-language-server", "--stdio" },
+                            filetypes = { "quint" },
+                            root_dir = function(fname)
+                                return lspconfig.util.find_git_ancestor(fname) or
+                                    (vim.uv or vim.loop).os_homedir()
+                            end,
+                            settings = {},
+                        },
+                    }
+                end
+                lspconfig.quint.setup({ capabilities = capabilities })
             end
-            lspconfig.quint.setup({ capabilities = require("cmp_nvim_lsp").default_capabilities() })
         end,
     },
 
@@ -431,9 +478,17 @@ local plugins = {
     {
         "mfussenegger/nvim-lint",
         config = function()
-            require("lint").linters_by_ft = { markdown = { "vale" }, org = { "vale" } }
-            vim.api.nvim_create_autocmd({ "BufWritePost", "BufEnter" },
-                { callback = function() require("lint").try_lint() end })
+            local lint = require("lint")
+            if vim.fn.executable("vale") == 1 then
+                lint.linters_by_ft = { markdown = { "vale" }, org = { "vale" } }
+            else
+                lint.linters_by_ft = {}
+            end
+            vim.api.nvim_create_autocmd({ "BufWritePost", "BufEnter" }, {
+                callback = function()
+                    lint.try_lint(nil, { ignore_errors = true })
+                end,
+            })
         end
     },
     {
@@ -487,8 +542,12 @@ local plugins = {
             },
         },
         config = function()
+            local roam_dir = vim.fn.expand("~/vault/my/notebook")
+            if vim.fn.isdirectory(roam_dir) == 0 then
+                roam_dir = vim.fn.expand("~/my/notebook")
+            end
             require("org-roam").setup({
-                directory = vim.fn.expand("~/vault/my/notebook"),
+                directory = roam_dir,
                 database = {
                     path = vim.fn.expand("~/.local/share/nvim/org-roam.db"),
                 },
@@ -496,13 +555,26 @@ local plugins = {
         end
     },
     { "scalameta/nvim-metals",        dependencies = { "nvim-lua/plenary.nvim" } },
-    { "epwalsh/obsidian.nvim",        ft = "markdown",                                                                                                                                                                                                                                        opts = { workspaces = { { name = "vault", path = "~/vault" } } } },
+    {
+        "epwalsh/obsidian.nvim",
+        ft = "markdown",
+        opts = function()
+            local vault_path = vim.fn.expand("~/vault")
+            if vim.fn.isdirectory(vault_path) == 0 then
+                vault_path = vim.fn.expand("~/my/notebook")
+            end
+            return {
+                ui = { enable = false },
+                workspaces = { { name = "vault", path = vault_path } },
+            }
+        end,
+    },
     { "lervag/vimtex",                ft = "tex" },
     { "lewis6991/gitsigns.nvim",      opts = {} },
     { "tpope/vim-fugitive" },
     { "iamcco/markdown-preview.nvim", ft = "markdown",                                                                                                                                                                                                                                        build = "cd app && npm install" },
     { "terrastruct/d2-vim",           ft = { "d2" },                                                                                                                                                                                                                                          config = function() vim.g.d2_ascii_preview = 1 end },
-    { "rmagatti/auto-session",        lazy = false,                                                                                                                                                                                                                                           opts = { auto_restore_enabled = true } },
+    { "rmagatti/auto-session",        lazy = false,                                                                                                                                                                                                                                           opts = { auto_restore = true } },
 
     -- On-Demand Plugin Groups (loaded explicitly via :Init*Plugins commands)
     { "mfussenegger/nvim-jdtls",              lazy = true },
@@ -519,6 +591,9 @@ if has_dev and type(dev_specs) == "table" then
 end
 
 require("lazy").setup(plugins, {
+    rocks = {
+        enabled = false,
+    },
     dev = {
         path = "~/vault/projects/",
         fallback = true,
