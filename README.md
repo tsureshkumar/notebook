@@ -26,15 +26,17 @@ Configuration files intended to be symlinked into `$HOME` or `~/.config`.
 
 | File/Dir | Target | Description |
 |----------|--------|-------------|
-| `dot-zshrc` | `~/.zshrc` | zsh config (oh-my-zsh, conda, PATH, colors) |
-| `dot-vimrc` | `~/.vimrc` | Vim config (polyglot, systems-oriented) |
-| `dot-config/nvim` | `~/.config/nvim` | Neovim config (pure Lua) |
-| `dot-tmux.conf` | `~/.tmux.conf` | Tmux config |
+| `dot-zshrc` | `~/.zshrc` | zsh config (oh-my-zsh, conda, PATH, colors, `randpw`, `journal`) |
+| `dot-vimrc` | `~/.vimrc` | Vim config (polyglot, systems-oriented, on-demand plugins) |
+| `dot-config/nvim` | `~/.config/nvim` | Neovim config (pure Lua, `lazy.nvim`, GTD, on-demand IDE stacks) |
+| `dot-config/doom` | `~/.config/doom` | Modern Doom Emacs config (systems engineering, Org/GTD, Eglot) |
+| `dot-tmux.conf` | `~/.tmux.conf` | Tmux config (`C-a` prefix, vi mode, pane logging) |
 | `dot-Xresources` | `~/.Xresources` | X resources |
 | `dot-oh-my-zshrc` | (sourced by zshrc) | oh-my-zsh plugins and theme |
 | `dot-bash-rc` | `~/.bashrc` | Bash config |
-| `dot-spacemacs` | (Spacemacs) | Spacemacs layer config |
-| `neosnippets/` | `~/.config/nvim/snippets` or vim runtime | Snippets (cpp, python) |
+| `dot-spacemacs.legacy` | (Spacemacs) | Legacy Spacemacs layer config |
+| `vim-neosnippets/` | `~/my/notebook/dots/vim-neosnippets` | SnipMate snippets (`cpp.snippets`, `java.snippets`) for LuaSnip & Neosnippet |
+| `neosnippets/` | `~/.config/nvim/snippets` or vim runtime | Additional snippets (`cpp.snip`, `python.snip`) |
 | `xmonad/` | `~/.xmonad` | Xmonad tiling WM config |
 
 ### Symlink setup
@@ -51,35 +53,145 @@ ln -sf "$HOME/my/notebook/dots/dot-zshrc" "$HOME/.zshrc"
 
 ## Neovim
 
-Pure Lua configuration with lazy.nvim. Systems-oriented, polyglot setup.
+Pure Lua configuration with `lazy.nvim`. Systems-oriented, polyglot setup with zero-overhead on-demand plugin groups.
 
 ### Features
 
-- **Themes**: Kanagawa, Gruvbox, Everforest, Rose Pine, Zenbones, Catppuccin, PaperColor
-- **Navigation**: Telescope (find files, grep, buffers), Oil.nvim (file explorer), vim-tmux-navigator
-- **LSP**: Mason + mason-lspconfig, clangd, lua_ls, pyright, ts_ls, gopls
-- **DAP**: nvim-dap with codelldb, breakpoints, continue
-- **Completion**: nvim-cmp, LSP, buffer, path, LuaSnip
-- **Formatting**: conform.nvim (stylua, black, isort, clang-format, prettier)
-- **Specialized**: Metals (Scala), Obsidian.nvim, vimtex, Copilot, gitsigns, fugitive
+- **Themes**: Catppuccin (default), Kanagawa, Gruvbox, Everforest, Rose Pine, Zenbones, PaperColor
+- **Navigation & UI**: FZF-Lua (primary finder), Telescope, Snacks.nvim (dashboard, zen, scratch, floating terminal, notifications), Oil.nvim, Which-Key, Lualine (with Org breadcrumbs), Noice.nvim, vim-tmux-navigator
+- **LSP**: Mason + mason-lspconfig (`clangd`, `lua_ls`, `pyright`, `ts_ls`, `gopls`, `terraformls`, `quint-language-server`)
+- **On-Demand Plugin Groups (`:Init*Plugins`)**: Heavy or specialized stacks stay unloaded until initialized via `:Init<Tab>`
+- **Productivity & Second Brain**: `nvim-orgmode`, `org-roam.nvim`, `obsidian.nvim`, custom GTD workflow (`lua/gtd.lua`), Pandoc exporters
+- **Completion & Snippets**: `nvim-cmp` + `LuaSnip` loading curated competitive programming & systems snippets (`dots/vim-neosnippets/`)
+- **Formatting & Linting**: `conform.nvim` (`stylua`, `black`, `prettier`, `clang-format`, `terraform_fmt`), `nvim-lint` (`vale` for prose)
+- **DAP**: `nvim-dap` + `nvim-dap-ui` with `codelldb`
+- **Specialized**: Metals (Scala), `d2-vim`, `vimtex`, `markdown-preview.nvim`, `gitsigns.nvim`, `vim-fugitive`, `auto-session`
 
-### Key bindings
+---
+
+### Custom Commands Reference
+
+All on-demand plugin initializers follow the **`Init<Group>Plugins`** naming convention so you can simply type **`:Init<Tab>`** in command mode to discover available plugin groups without consulting a manual.
+
+#### 1. On-Demand Plugin Initializers (`:Init<Tab>`)
+
+| Command | Plugins Loaded | Description |
+|---------|----------------|-------------|
+| `:InitDataEngineeringPlugins` | `tpope/vim-dadbod`, `kristijanhusak/vim-dadbod-ui`, `kristijanhusak/vim-dadbod-completion` | Loads the database querying stack (`:DB`, `:DBUI`, `:DBUIToggle`, `:DBUIAddConnection`, `:DBUIFindBuffer`) and registers SQL table/column autocompletion in `nvim-cmp` (or `omnifunc` in Vim) for `sql`, `mysql`, and `plsql` buffers. |
+| `:InitJavaPlugins` | `mfussenegger/nvim-jdtls` | Starts/attaches the Eclipse JDT Language Server for the current project and activates buffer-local Java boilerplate generation & refactoring keymaps (`\j*`). Also bound to `\ji` in Java buffers. |
+
+#### 2. Competitive Programming & Layout Commands
+
+| Command | Description |
+|---------|-------------|
+| `:CP [name]` | Opens or reuses a 3-pane competitive programming layout (`\| \|-\|`): code (`name.cpp` or `name.java`) on the left, `name.input` top-right, and `name.output` bottom-right. Defaults to current buffer stem or `main`. |
+| `:CpLayout [name]` | Alias for `:CP [name]`. (Available in both Neovim and Vim). |
+
+#### 3. GTD & Org Mode Commands
+
+| Command | Description |
+|---------|-------------|
+| `:GTDCapture [task]` | Appends a new `* TODO` item with a `:CREATED:` property timestamp to `0-Inbox/inbox.org` (prompts if `[task]` is omitted). |
+| `:GTDTickler [task]` | Captures a reminder item directly into `GTD-System/tickler.org`. |
+| `:GTDClarify` | Interactive step-by-step inbox processor (`vim.ui.select`) to refile items into Next Actions (`NEXT`), Waiting For (`WAITING`), Someday/Maybe (`TODO`), Done, or Trash. |
+| `:GTDReflect` | Opens `GTD-System/weekly-review.org` to guide your weekly review checklist. |
+| `:GTDEngage` | Opens `:Org agenda` (or `GTD-System/next-actions.org` fallback). |
+| `:OrgQuarterlyAgenda` | Prompts for a quarter (`1-4`) and opens a 3-month filtered Org agenda view. |
+| `:OrgExportHTML` | Exports the current `.org` file to HTML via Pandoc. |
+| `:OrgExportMarkdown` | Exports the current `.org` file to Markdown via Pandoc. |
+| `:OrgExportPDF` | Exports the current `.org` file to A4 PDF via Pandoc. |
+
+#### 4. Markdown Export Commands
+
+| Command | Description |
+|---------|-------------|
+| `:MdExportHTML` | Exports the current `.md` file to HTML via Pandoc. |
+| `:MdExportPDF` | Exports the current `.md` file to A4 PDF via Pandoc. |
+
+#### 5. Agent Bridge Commands
+
+| Command | Description |
+|---------|-------------|
+| `:AgentBridgeStart` | Starts the local TCP server (`127.0.0.1:7777`) for external AI agent integration. |
+| `:AgentBridgeStop` | Stops the Agent Bridge TCP server. |
+| `:AgentBridgeStatus` | Prints current Agent Bridge server status and active client count. |
+
+---
+
+### Workflows & Key Bindings (`\` is `<leader>`, `,` is `<localleader>`)
+
+#### Systems Engineering, Build & Run Workflow
+Smart build/run helpers automatically detect `Makefile`, standalone C/C++ files, or Java projects (Eclipse `.classpath`/`.project`, Maven `pom.xml`, Gradle, or package hierarchies):
 
 | Key | Action |
 |-----|--------|
-| `\` | Leader |
-| `\f` | Telescope find files |
-| `\g` | Telescope live grep |
-| `\b` | Telescope buffers |
-| `\u` | Undotree |
-| `-` | Oil (edit dir as buffer) |
-| `gd` | LSP definition |
-| `K` | LSP hover |
-| `\rn` | LSP rename |
-| `\ca` | Code action |
-| `<F7>` | Make |
-| `<F5>` | Run compiled binary |
-| `ga` | EasyAlign |
+| `\m` | **Smart Compile / Make**: Runs `Makefile` if present; otherwise compiles standalone C (`gcc`), C++17 (`g++`), or Java (`javac` with automatic sourcepath/classpath/package detection). Opens quickfix on error. |
+| `\r` / `<F5>` | **Run Target with I/O Redirection**: Runs `./build/<stem> < <stem>.input \| tee <stem>.output` (or `java -cp <out> <pkg.Class>` for Java). |
+| `\co` | **Toggle Compiler Output**: Opens or closes the quickfix window. |
+| `<F7>` / `<S-F7>` | Run `:make!` / `:make clean all`. |
+| `]q` / `[q` | Next / Previous quickfix item (centered). |
+| `]d` / `[d` | Next / Previous diagnostic (with float). |
+| `\e` / `\q` | Show line diagnostics float / Open buffer diagnostics loclist. |
+| `\d` | **D2 Live Preview**: Runs `d2 --watch %` on the current `.d2` diagram file. |
+| `\l` | Execute current line as Lua (`:.lua`). |
+
+#### Search, Files & UI Workflow
+
+| Key | Action |
+|-----|--------|
+| `\ff` / `\fg` / `\fb` | **FZF-Lua (Primary)**: Find files / Live grep / Buffers. |
+| `\fw` / `\fd` / `\fD` | **FZF-Lua**: Grep word under cursor / Buffer diagnostics / Workspace diagnostics. |
+| `\Tf` / `\Tg` / `\Tb` / `\Td` | **Telescope**: Find files / Live grep / Buffers / Diagnostics. |
+| `-` | **Oil.nvim**: Open parent directory as an editable buffer. |
+| `\U` | Toggle **Undotree**. |
+| `\w` | Wipe buffer cleanly (`Snacks.bufdelete`). |
+| `\z` | Toggle **Zen Mode** (80-column centered window). |
+| `\t` | Toggle floating **Terminal** (`Snacks.terminal`). |
+| `\ss` / `\sS` | Open / Select persistent **Scratch Buffer** (`Snacks.scratch`). |
+| `\nh` / `\nc` | Show notification history / Clear notifications (`Snacks.notifier`). |
+| `\cp` / `\cP` | Copy relative file path / Copy absolute file path to system clipboard (`+`). |
+| `\cs` | Switch word under cursor between `snake_case` and `camelCase`. |
+| `\cr` | Rename file (`Snacks.rename`). |
+| `ss` / `sv` | Split window horizontally / vertically. |
+| `<C-k>` | Expand or jump forward in **LuaSnip** / **Neosnippet** snippets. |
+| `ga` | **EasyAlign** operator (Normal & Visual modes). |
+
+#### Data Engineering / Database Workflow (`:InitDataEngineeringPlugins`)
+1. Run **`:InitDataEngineeringPlugins`** (discoverable via `:Init<Tab>`) to load `vim-dadbod`, `vim-dadbod-ui`, and `vim-dadbod-completion`.
+2. Run **`:DBUI`** or **`:DBUIToggle`** to open the database sidebar drawer, or **`:DBUIAddConnection`** (or set `DATABASE_URL` / `vim.g.dbs`) to register connections (PostgreSQL, MySQL, SQLite, DuckDB, ClickHouse, Snowflake, BigQuery, Redis, MongoDB, etc.).
+3. Open a `.sql` query buffer from the drawer or attach an existing buffer via **`:DBUIFindBuffer`** — table and column autocompletion will automatically appear via `nvim-cmp`.
+4. Execute queries with `:w` (in DBUI query buffers) or directly via `:DB <url> <query>`.
+
+#### Java On-Demand IDE Workflow (`:InitJavaPlugins` / `\ji`)
+In any `.java` file, run **`:InitJavaPlugins`** or press **`\ji`** to start `jdtls` and unlock buffer-local code actions (see [docs/java_guide.md](docs/java_guide.md)):
+
+| Key | Action |
+|-----|--------|
+| `\ji` | Initialize Java LSP (`jdtls`) & boilerplate keymaps (`:InitJavaPlugins`). |
+| `\jgs` | Generate Getters & Setters. |
+| `\jc` | Generate Constructor. |
+| `\jts` | Generate `toString()`. |
+| `\jeq` | Generate `equals()` & `hashCode()`. |
+| `\joi` | Organize Imports. |
+| `\jev` / `\jec` | Extract Variable / Extract Constant (Normal & Visual modes). |
+| `\jem` | Extract Method (Visual mode). |
+
+#### GTD, Org Mode & Prose Workflow
+Prose buffers (`org`, `markdown`) automatically configure 80-column soft wrapping,conceal, and Pandoc export bindings (see [docs/nvim_org_cheatsheet.md](docs/nvim_org_cheatsheet.md) and [docs/org_gtd_workflow_guide.md](docs/org_gtd_workflow_guide.md)):
+
+| Key | Action |
+|-----|--------|
+| `\gc` / `\gt` | **GTD**: Capture task to Inbox (`:GTDCapture`) / Tickler (`:GTDTickler`). |
+| `\gp` | **GTD**: Clarify & process Inbox items interactively (`:GTDClarify`). |
+| `\gr` / `\ge` | **GTD**: Open Weekly Review (`:GTDReflect`) / Engage Agenda (`:GTDEngage`). |
+| `\gi` / `\gn` / `\gk` | **GTD**: Open `inbox.org` / `next-actions.org` / `tickler.org`. |
+| `\sn` / `\st` | **GTD**: Live grep Notes (`notes/`) / Active Tasks (`TODO\|NEXT\|WAITING`). |
+| `\oa` / `\oc` | **Org Mode**: Open Agenda menu / Open Capture menu (`i` Inbox, `P` Projects, `H` Home & Office, `D` Daily, `W` Weekly, `K` Monthly, `Q` Quarterly, `X` Pick Quarter, `r` Recent Projects, `E` Empty Projects, `S` Stuck Projects, `o` `@office`). |
+| `<S-CR>` / `<C-S-CR>` | **Org Buffer**: Insert TODO heading below / Insert TODO heading scheduled for today. |
+| `\oeh` / `\oem` / `\oep` | **Org Export**: Export current `.org` file to HTML / Markdown / PDF. |
+| `\meh` / `\mep` | **Markdown Export**: Export current `.md` file to HTML / PDF. |
+
+---
 
 ### Agent Bridge
 
@@ -94,9 +206,28 @@ Start with `:AgentBridgeStart`, stop with `:AgentBridgeStop`. Shell commands and
 
 ---
 
-## Vim
+## Vim (`dots/dot-vimrc`)
 
-Legacy Vim config (`dot-vimrc`) — systems-oriented, polyglot. Mirrors Neovim options and keymaps where applicable.
+Systems-oriented, polyglot Vim configuration (`vim-plug` + `ALE`) mirroring Neovim's core workflows and custom commands:
+- **On-Demand Database Stack**: `:InitDataEngineeringPlugins` loads `vim-dadbod`, `vim-dadbod-ui`, and `vim-dadbod-completion` (`omnifunc`) on demand via `plug#load()`.
+- **Competitive Programming Layout**: `:CP [name]` / `:CpLayout [name]` builds the 3-pane `| |-|` layout (`name.cpp`, `name.input`, `name.output`).
+- **Build & Run**: `\m` (`MakeOrCompile()` for Makefile/C/C++), `\r` / `<F5>` (run binary with `< input | tee output`).
+- **Utilities**: `\s` in Normal mode switches `camelCase`/`snake_case` (`SwitchCase()`); `\s` in Visual mode sums selected numbers and appends `Total = ... Count = ...` (`SumVis()`); `<A-o>` swaps between `.h` and `.c`/`.cpp`.
+
+---
+
+## Shell & Tmux (`dots/dot-zshrc`, `dots/dot-tmux.conf`)
+
+- **Zsh Helpers (`dot-zshrc`)**:
+  - `randpw [len]`: Generates a random alphanumeric password (default 16 chars).
+  - `journal`: Opens yesterday's journal markdown file (`journal_YYYY-MM-DD.md`).
+- **Tmux Keybindings (`dot-tmux.conf`)**:
+  - Prefix is remapped to **`Ctrl-a`**.
+  - `Prefix |` / `Prefix -`: Split pane horizontally / vertically.
+  - `Prefix h/j/k/l` & `Prefix H/J/K/L`: Navigate and resize panes.
+  - `Prefix Up` / `Prefix Down`: Temporarily maximize current pane to a new window / Restore pane back.
+  - `Prefix P`: Toggle piping pane output to `~/#W.log`.
+  - `Prefix r`: Reload `~/.tmux.conf`.
 
 ---
 
