@@ -11,8 +11,8 @@ By default, Java tooling introduces **no background daemons, no language server 
 - Curated, bespoke snippets are available immediately via LuaSnip.
 - Heavy IDE features (Eclipse JDT Language Server and automated boilerplate generators) stay dormant until explicitly requested.
 
-To initiate full IDE capabilities in any Java buffer:
-- **Command**: `:JavaInit`
+To initiate full IDE capabilities in any Java buffer (type `:Init<Tab>` to discover all on-demand plugin initializers):
+- **Command**: `:InitJavaPlugins`
 - **Keymap**: `<leader>ji`
 
 ---
@@ -102,9 +102,9 @@ Parallels the algorithms in `cpp.snippets`:
 
 ---
 
-## 🤖 On-Demand IDE Boilerplate Generation (`:JavaInit` / `<leader>ji`)
+## 🤖 On-Demand IDE Boilerplate Generation (`:InitJavaPlugins` / `<leader>ji`)
 
-When `:JavaInit` or `<leader>ji` is executed, `nvim-jdtls` starts and binds buffer-local keymaps for automated code generation:
+When `:InitJavaPlugins` or `<leader>ji` is executed, `nvim-jdtls` starts and binds buffer-local keymaps for automated code generation:
 
 | Keymap | Action |
 | :--- | :--- |

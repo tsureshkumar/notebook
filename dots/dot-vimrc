@@ -170,6 +170,11 @@ call plug#begin('~/.vim/plugged')
     Plug 'lervag/vimtex'
     Plug 'jbyuki/instant.nvim'
 
+    " Database (Dadbod - loaded on demand via :InitDataEngineeringPlugins)
+    Plug 'tpope/vim-dadbod', { 'on': [] }
+    Plug 'kristijanhusak/vim-dadbod-ui', { 'on': [] }
+    Plug 'kristijanhusak/vim-dadbod-completion', { 'on': [] }
+
     " Snippets
     Plug 'Shougo/neosnippet.vim'
     Plug 'Shougo/neosnippet-snippets'
@@ -308,6 +313,21 @@ augroup global_cmds
     autocmd BufRead,BufNewFile *.h,*.c set filetype=c.doxygen
     autocmd BufRead,BufNewFile *.tofu,*.tofuvars set filetype=terraform
 augroup END
+
+" On-Demand Data Engineering / Database Plugins (:InitDataEngineeringPlugins)
+function! InitDataEngineeringPlugins()
+    let g:db_ui_use_nerd_fonts = 1
+    call plug#load('vim-dadbod', 'vim-dadbod-ui', 'vim-dadbod-completion')
+    augroup dadbod_completion_cmds
+        autocmd!
+        autocmd FileType sql,mysql,plsql setlocal omnifunc=vim_dadbod_completion#omni
+    augroup END
+    if &filetype =~# '^\(sql\|mysql\|plsql\)$'
+        setlocal omnifunc=vim_dadbod_completion#omni
+    endif
+    echo "Data Engineering plugins initialized: vim-dadbod (:DB), vim-dadbod-ui (:DBUI), and vim-dadbod-completion active."
+endfunction
+command! InitDataEngineeringPlugins call InitDataEngineeringPlugins()
 
 " Terraform / Tofu configuration
 let g:terraform_fmt_on_save = 1

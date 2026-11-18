@@ -492,7 +492,12 @@ local plugins = {
     { "iamcco/markdown-preview.nvim", ft = "markdown",                                                                                                                                                                                                                                        build = "cd app && npm install" },
     { "terrastruct/d2-vim",           ft = { "d2" },                                                                                                                                                                                                                                          config = function() vim.g.d2_ascii_preview = 1 end },
     { "rmagatti/auto-session",        lazy = false,                                                                                                                                                                                                                                           opts = { auto_restore_enabled = true } },
-    { "mfussenegger/nvim-jdtls",      lazy = true },
+
+    -- On-Demand Plugin Groups (loaded explicitly via :Init*Plugins commands)
+    { "mfussenegger/nvim-jdtls",              lazy = true },
+    { "tpope/vim-dadbod",                     lazy = true },
+    { "kristijanhusak/vim-dadbod-completion", lazy = true },
+    { "kristijanhusak/vim-dadbod-ui",          lazy = true },
 }
 
 -- If dev.lua exists and returned a table, merge it into the plugins list
@@ -511,6 +516,50 @@ require("lazy").setup(plugins, {
 
 -- Final setup
 pcall(function() require("gtd").init() end)
+
+-- On-Demand Plugin Initializers (type :Init<Tab> to discover all on-demand plugin groups)
+local function InitDataEngineeringPlugins()
+    vim.g.db_ui_use_nerd_fonts = 1
+
+    local lazy_ok, lazy = pcall(require, "lazy")
+    if lazy_ok then
+        lazy.load({ plugins = { "vim-dadbod", "vim-dadbod-completion", "vim-dadbod-ui" } })
+    end
+
+    local cmp_ok, cmp = pcall(require, "cmp")
+    if cmp_ok then
+        cmp.setup.filetype({ "sql", "mysql", "plsql" }, {
+            sources = {
+                { name = "vim-dadbod-completion" },
+                { name = "buffer" },
+            },
+        })
+    end
+
+    if vim.tbl_contains({ "sql", "mysql", "plsql" }, vim.bo.filetype) then
+        vim.api.nvim_exec_autocmds("FileType", { buffer = 0 })
+    end
+
+    vim.notify(
+        "Data Engineering plugins initialized: vim-dadbod (:DB), vim-dadbod-ui (:DBUI), and vim-dadbod-completion active.",
+        vim.log.levels.INFO
+    )
+end
+
+vim.api.nvim_create_user_command("InitDataEngineeringPlugins", InitDataEngineeringPlugins, {
+    desc = "Initialize Data Engineering / Database plugins (vim-dadbod, UI, completion) on demand",
+})
+
+vim.api.nvim_create_user_command("InitJavaPlugins", function()
+    if type(_G.InitJavaPlugins) ~= "function" then
+        vim.cmd("runtime! ftplugin/java.lua")
+    end
+    if type(_G.InitJavaPlugins) == "function" then
+        _G.InitJavaPlugins()
+    end
+end, {
+    desc = "Initialize Java LSP and boilerplate tools on demand",
+})
 
 -- Competitive Programming layout helper: | |-| layout
 -- Left pane has name.cpp, top right has name.input, bottom right has name.output.

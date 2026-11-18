@@ -4,7 +4,7 @@ local map = vim.keymap.set
 local bufopts = { buffer = true, silent = true }
 
 -- On-demand Java initiator
-local function init_java()
+local function InitJavaPlugins()
     -- Ensure nvim-jdtls is loaded
     local ok, jdtls = pcall(require, "jdtls")
     if not ok then
@@ -78,5 +78,6 @@ local function init_java()
 end
 
 -- Expose command and keymap ONLY on-demand
-vim.api.nvim_buf_create_user_command(0, "JavaInit", init_java, { desc = "Initialize Java LSP and boilerplate tools on demand" })
-map("n", "<leader>ji", init_java, vim.tbl_extend("force", bufopts, { desc = "Java: Initialize environment on demand" }))
+_G.InitJavaPlugins = InitJavaPlugins
+vim.api.nvim_create_user_command("InitJavaPlugins", InitJavaPlugins, { desc = "Initialize Java LSP and boilerplate tools on demand" })
+map("n", "<leader>ji", InitJavaPlugins, vim.tbl_extend("force", bufopts, { desc = "Java: Initialize environment on demand (:InitJavaPlugins)" }))
