@@ -312,6 +312,7 @@ augroup global_cmds
     autocmd InsertLeave * set relativenumber
     autocmd BufRead,BufNewFile *.h,*.c set filetype=c.doxygen
     autocmd BufRead,BufNewFile *.tofu,*.tofuvars set filetype=terraform
+    autocmd FileType org,markdown setlocal textwidth=80 colorcolumn=80 wrap linebreak breakindent formatoptions+=t
 augroup END
 
 " On-Demand Data Engineering / Database Plugins (:InitDataEngineeringPlugins)

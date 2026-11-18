@@ -269,7 +269,7 @@ local plugins = {
             statuscolumn = { enabled = true },
             words = { enabled = true },
             scratch = { enabled = true },
-            zen = { enabled = true },
+            zen = { enabled = true, win = { width = 80 } },
             terminal = { enabled = true },
         },
         keys = {
@@ -347,7 +347,18 @@ local plugins = {
         end,
     },
     { "akinsho/org-bullets.nvim",     ft = { "org" },             config = function() require("org-bullets").setup() end },
-    { "lukas-reineke/headlines.nvim", ft = { "org", "markdown" }, dependencies = "nvim-treesitter/nvim-treesitter",      config = true },
+    {
+        "lukas-reineke/headlines.nvim",
+        ft = { "org" },
+        dependencies = "nvim-treesitter/nvim-treesitter",
+        config = function()
+            local headlines = require("headlines")
+            headlines.setup()
+            headlines.config.markdown = nil
+            headlines.config.rmd = nil
+            headlines.config.norg = nil
+        end,
+    },
     { "danilshvalov/org-modern.nvim" },
 
     -- Treesitter & Context
@@ -644,12 +655,35 @@ end
 vim.api.nvim_create_user_command("MdExportHTML", function() export_markdown("html") end, {})
 vim.api.nvim_create_user_command("MdExportPDF", function() export_markdown("pdf") end, {})
 
+local function configure_prose_buffer()
+    vim.opt_local.textwidth = 80
+    vim.opt_local.colorcolumn = "80"
+    vim.opt_local.wrap = true
+    vim.opt_local.linebreak = true
+    vim.opt_local.breakindent = true
+    vim.opt_local.formatoptions:append("t")
+    vim.opt_local.conceallevel = 2
+    vim.opt_local.concealcursor = "nc"
+end
+
 vim.api.nvim_create_autocmd("FileType", {
-    pattern = "markdown",
+    pattern = { "org", "markdown" },
+    callback = function(args)
+        configure_prose_buffer()
+        if vim.bo[args.buf].filetype == "markdown" then
+            vim.keymap.set("n", "<leader>meh", ":MdExportHTML<CR>", { desc = "Markdown: Export to HTML", buffer = args.buf })
+            vim.keymap.set("n", "<leader>mep", ":MdExportPDF<CR>", { desc = "Markdown: Export to PDF", buffer = args.buf })
+        end
+    end,
+})
+
+vim.api.nvim_create_autocmd("BufWinEnter", {
+    pattern = { "*.org", "*.md", "*.markdown" },
     callback = function()
-        vim.keymap.set("n", "<leader>meh", ":MdExportHTML<CR>", { desc = "Markdown: Export to HTML", buffer = true })
-        vim.keymap.set("n", "<leader>mep", ":MdExportPDF<CR>", { desc = "Markdown: Export to PDF", buffer = true })
-    end
+        if vim.bo.filetype == "org" or vim.bo.filetype == "markdown" then
+            configure_prose_buffer()
+        end
+    end,
 })
 
 vim.filetype.add({ extension = { d2 = "d2", qnt = "quint", tofu = "terraform", tfvars = "terraform", tf = "terraform" } })

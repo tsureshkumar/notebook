@@ -214,6 +214,12 @@ function M.setup()
             -- Set conceallevel for Obsidian and better org-mode look
             vim.opt_local.conceallevel = 2
             vim.opt_local.concealcursor = 'nc'
+            vim.opt_local.textwidth = 80
+            vim.opt_local.colorcolumn = "80"
+            vim.opt_local.wrap = true
+            vim.opt_local.linebreak = true
+            vim.opt_local.breakindent = true
+            vim.opt_local.formatoptions:append("t")
 
             -- Shift+Enter: Insert TODO heading below
             vim.keymap.set({ "n", "i" }, "<S-CR>", function()
