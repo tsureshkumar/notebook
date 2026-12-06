@@ -733,6 +733,16 @@ end
 vim.api.nvim_create_user_command("MdExportHTML", function() export_markdown("html") end, {})
 vim.api.nvim_create_user_command("MdExportPDF", function() export_markdown("pdf") end, {})
 
+-- Daily Journal
+vim.api.nvim_create_user_command("Journal", function(opts)
+    local date = (opts.args and opts.args ~= "") and opts.args or os.date("%Y-%m-%d")
+    local dir = vault_root .. "journals"
+    vim.fn.mkdir(dir, "p")
+    vim.cmd.edit(vim.fn.fnameescape(dir .. "/" .. date .. ".md"))
+end, { nargs = "?", desc = "Open daily journal (default: today)" })
+
+vim.keymap.set("n", "<leader>jj", "<cmd>Journal<CR>", { desc = "Journal: Open today's entry" })
+
 local function configure_prose_buffer()
     vim.opt_local.textwidth = 80
     vim.opt_local.colorcolumn = "80"
