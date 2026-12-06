@@ -583,6 +583,9 @@ local plugins = {
     { "kristijanhusak/vim-dadbod-ui",          lazy = true },
 }
 
+-- AI / developer tooling plugins (Avante, VectorCode)
+vim.list_extend(plugins, require("devtools"))
+
 -- If dev.lua exists and returned a table, merge it into the plugins list
 if has_dev and type(dev_specs) == "table" then
     for _, spec in ipairs(dev_specs) do
