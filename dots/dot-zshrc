@@ -228,3 +228,8 @@ if [ -f "$HOME/vault/skills/gtd-org-manager/scripts/gtd_completion.zsh" ]; then
     . "$HOME/vault/skills/gtd-org-manager/scripts/gtd_completion.zsh"
 fi
 
+
+# Alias for terminal pdf viewing
+pdfview() {
+  pdftotext -layout "$1" - | less
+}
