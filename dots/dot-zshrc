@@ -249,3 +249,7 @@ case ":$PATH:" in
   *) export PATH="$HOME/.omlx/bin:$PATH" ;;
 esac
 # oMLX: CLI shim path end
+
+# Pi coding agent profiles
+alias pi-local='PI_CODING_AGENT_DIR="$HOME/.pi/profiles/fast-local" pi'
+alias pi-min='PI_CODING_AGENT_DIR="$HOME/.pi/profiles/minimal" pi'
