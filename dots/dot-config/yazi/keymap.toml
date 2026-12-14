@@ -1,0 +1,112 @@
+[[mgr.prepend_keymap]]
+on   = "q"
+run  = "plugin autosession -- save-and-quit"
+desc = "Save session and quit"
+
+[[mgr.prepend_keymap]]
+on   = "<Enter>"
+run  = "plugin smart-enter"
+desc = "Enter child directory or open file"
+
+[[mgr.prepend_keymap]]
+on   = "f"
+run  = "plugin jump-to-char"
+desc = "Jump to char"
+
+# System clipboard copy/paste (files, images, text) via ucp.yazi
+[[mgr.prepend_keymap]]
+on   = "<C-y>"
+run  = "plugin ucp -- copy notify"
+desc = "Copy to system clipboard"
+
+[[mgr.prepend_keymap]]
+on   = "<C-v>"
+run  = "plugin ucp -- paste notify"
+desc = "Paste from system clipboard"
+
+# Drag and drop via drag.yazi (requires ripdrag)
+[[mgr.prepend_keymap]]
+on   = "<C-d>"
+run  = "plugin drag"
+desc = "Drag and drop selected files"
+
+# Utilities
+[[mgr.prepend_keymap]]
+on   = [ "c", "m" ]
+run  = "plugin chmod"
+desc = "Chmod on selected files"
+
+[[mgr.prepend_keymap]]
+on   = "M"
+run  = "plugin mount"
+desc = "Mount manager"
+
+# Calculator & PDF diff / shell helpers
+[[mgr.prepend_keymap]]
+on   = [ "=", "=" ]
+run  = "plugin calc"
+desc = "Open inline calculator"
+
+[[mgr.prepend_keymap]]
+on   = [ "=", "c" ]
+run  = '''shell --orphan 'cmux new-split down --command "if command -v qalc >/dev/null 2>&1; then exec qalc; else exec python3 -iq -c \"from math import *\"; fi"' '''
+desc = "Open persistent calculator in cmux bottom split"
+
+[[mgr.prepend_keymap]]
+on   = [ "=", "p" ]
+run  = 'shell --orphan "diff-pdf --view %s1 %s2"'
+desc = "Compare 2 selected PDFs with diff-pdf"
+
+[[mgr.prepend_keymap]]
+on   = "<C-g>"
+run  = '''shell --block '
+  target=$(fd --type d --hidden --exclude .git 2>/dev/null | fzf --prompt="Go to Subfolder > " --height=100% --reverse)
+  if [ -n "$target" ]; then
+    ya emit cd "$PWD/$target"
+  fi
+' '''
+desc = "Fuzzy go to subfolder from current directory"
+
+[[mgr.prepend_keymap]]
+on   = "S"
+run  = 'shell "$SHELL" --block'
+desc = "Open shell in current directory"
+
+[[mgr.prepend_keymap]]
+on   = [ "g", "z" ]
+run  = '''shell --block '
+  hist="${XDG_STATE_HOME:-$HOME/.local/state}/yazi/dir_history"
+  mkdir -p "$(dirname "$hist")" && touch "$hist"
+  target=$(
+    {
+      cat "$hist"
+      fd --type d --hidden --exclude .git 2>/dev/null | sed "s|^|$PWD/|"
+    } | awk "!seen[\$0]++" | fzf --prompt="Dir History > " --height=100% --reverse
+  )
+  if [ -n "$target" ] && [ -d "$target" ]; then
+    { echo "$target"; grep -Fxv "$target" "$hist"; } | head -n 200 > "$hist.tmp" && mv "$hist.tmp" "$hist"
+    ya emit cd "$target"
+  fi
+' '''
+desc = "Fuzzy find directories with persistent history and go"
+
+# Preview pane toggle & image zoom
+[[mgr.prepend_keymap]]
+on   = "T"
+run  = "plugin toggle-pane max-preview"
+desc = "Maximize or restore the preview pane"
+
+[[mgr.prepend_keymap]]
+on   = "<C-p>"
+run  = "plugin toggle-pane min-preview"
+desc = "Show or hide the preview pane"
+
+[[mgr.prepend_keymap]]
+on   = "+"
+run  = "plugin zoom 1"
+desc = "Zoom in preview image"
+
+[[mgr.prepend_keymap]]
+on   = "-"
+run  = "plugin zoom -1"
+desc = "Zoom out preview image"
