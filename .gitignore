@@ -4,4 +4,5 @@
 *.orig
 pack/
 dots/dot-config/nvim/lua/dev.lua
+dots/dot-config/red/
 .cursorrules

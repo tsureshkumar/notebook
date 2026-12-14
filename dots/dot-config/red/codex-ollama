@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Wrapper to run Codex CLI with local Ollama as the default provider for Red.
-# Override the default model via RED_OLLAMA_MODEL or `ollama launch codex --config`.
-set -euo pipefail
-
-MODEL="${RED_OLLAMA_MODEL:-inkling-2-mini:26b-a5b-nvfp4}"
-exec codex --oss -m "$MODEL" "$@"
