@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Swap all windows between the focused workspace and the next/previous monitor's visible workspace.
+# Useful when workspaces are pinned to monitors via [workspace-to-monitor-force-assignment].
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+dir="${1:-next}"
+
+cur_ws="$(aerospace list-workspaces --focused)"
+cur_mon="$(aerospace list-monitors --focused --format '%{monitor-id}')"
+
+monitors=()
+while IFS= read -r m; do
+  [ -n "$m" ] && monitors+=("$m")
+done < <(aerospace list-monitors --format '%{monitor-id}')
+
+count="${#monitors[@]}"
+[ "$count" -lt 2 ] && exit 0
+
+idx=-1
+for i in "${!monitors[@]}"; do
+  if [ "${monitors[$i]}" = "$cur_mon" ]; then
+    idx="$i"
+    break
+  fi
+done
+[ "$idx" -lt 0 ] && exit 1
+
+if [ "$dir" = "prev" ]; then
+  target_idx=$(( (idx - 1 + count) % count ))
+else
+  target_idx=$(( (idx + 1) % count ))
+fi
+
+target_mon="${monitors[$target_idx]}"
+target_ws="$(aerospace list-workspaces --monitor "$target_mon" --visible | head -n 1)"
+
+[ -z "$target_ws" ] || [ "$target_ws" = "$cur_ws" ] && exit 0
+
+cur_wins=()
+while IFS= read -r w; do
+  [ -n "$w" ] && cur_wins+=("$w")
+done < <(aerospace list-windows --workspace "$cur_ws" --format '%{window-id}')
+
+target_wins=()
+while IFS= read -r w; do
+  [ -n "$w" ] && target_wins+=("$w")
+done < <(aerospace list-windows --workspace "$target_ws" --format '%{window-id}')
+
+for w in "${cur_wins[@]+"${cur_wins[@]}"}"; do
+  aerospace move-node-to-workspace --window-id "$w" "$target_ws"
+done
+
+for w in "${target_wins[@]+"${target_wins[@]}"}"; do
+  aerospace move-node-to-workspace --window-id "$w" "$cur_ws"
+done
+
+# Keep focus on the current monitor's workspace
+aerospace workspace "$cur_ws"
