@@ -9,7 +9,7 @@ return {
         version = "*", -- keep plugin pinned to releases to match the CLI
         build = "uv tool install --upgrade vectorcode",
         dependencies = { "nvim-lua/plenary.nvim" },
-        cmd = "VectorCode",
+        cmd = { "VectorCode", "VectorCodeIndexNvim" },
         cond = function()
             return vim.fn.executable("vectorcode") == 1
         end,
@@ -29,9 +29,71 @@ return {
                 },
             }
         end,
+        config = function(_, opts)
+            require("vectorcode").setup(opts)
+
+            local cfg = vim.uv.fs_realpath(vim.fn.stdpath("config")) or vim.fn.stdpath("config")
+
+            vim.api.nvim_create_user_command("VectorCodeIndexNvim", function()
+                local files = {}
+                for _, pat in ipairs({ "init.lua", "lua/**/*.lua", "ftplugin/**/*.lua" }) do
+                    vim.list_extend(files, vim.fn.globpath(cfg, pat, false, true))
+                end
+
+                local lazy_dir = vim.fn.stdpath("data") .. "/lazy"
+                if vim.fn.isdirectory(lazy_dir) == 1 then
+                    for _, pat in ipairs({ "*/doc/*.txt", "*/README.md" }) do
+                        vim.list_extend(files, vim.fn.globpath(lazy_dir, pat, false, true))
+                    end
+                end
+
+                if #files == 0 then
+                    return vim.notify("VectorCode: no Neovim config/plugin files found", vim.log.levels.WARN)
+                end
+
+                vim.notify(("VectorCode: indexing %d Neovim config & plugin files..."):format(#files))
+
+                local function run_vectorise()
+                    local cmd = { "vectorcode", "vectorise", "--project_root", cfg }
+                    vim.list_extend(cmd, files)
+                    vim.system(cmd, { text = true }, function(r)
+                        vim.schedule(function()
+                            vim.notify(
+                                "VectorCode Neovim index: " ..
+                                (r.code == 0 and "done" or (r.stderr ~= "" and r.stderr or "failed")),
+                                r.code == 0 and vim.log.levels.INFO or vim.log.levels.ERROR
+                            )
+                        end)
+                    end)
+                end
+
+                if vim.fn.isdirectory(cfg .. "/.vectorcode") == 0 then
+                    vim.system({ "vectorcode", "init" }, { cwd = cfg, text = true }, function(r)
+                        if r.code ~= 0 then
+                            return vim.schedule(function()
+                                vim.notify("VectorCode init failed: " .. r.stderr, vim.log.levels.ERROR)
+                            end)
+                        end
+                        run_vectorise()
+                    end)
+                else
+                    run_vectorise()
+                end
+            end, { desc = "Index Neovim config and installed plugin docs into VectorCode" })
+
+            vim.api.nvim_create_autocmd("BufWritePost", {
+                pattern = { cfg .. "/*.lua", cfg .. "/**/*.lua" },
+                callback = function(args)
+                    if vim.fn.isdirectory(cfg .. "/.vectorcode") == 1 then
+                        vim.system({ "vectorcode", "vectorise", "--project_root", cfg, args.file }, { text = true })
+                    end
+                end,
+            })
+        end,
         keys = {
             { "<leader>Vr", "<cmd>VectorCode register<cr>",   desc = "VectorCode: Register buffer" },
             { "<leader>Vd", "<cmd>VectorCode deregister<cr>", desc = "VectorCode: Deregister buffer" },
+            { "<leader>Vn", "<cmd>VectorCodeIndexNvim<cr>",   desc = "VectorCode: Index Neovim config & plugins" },
             {
                 "<leader>Vv",
                 function()
@@ -74,6 +136,7 @@ return {
     },
     {
         "yetone/avante.nvim",
+        enabled = false,
         -- if you want to build from source then do `make BUILD_FROM_SOURCE=true`
         -- ⚠️ must add this setting! ! !
         build = vim.fn.has("win32") ~= 0
@@ -196,6 +259,163 @@ return {
                     yaml = { enabled = false },
                 },
                 ft = { "markdown", "Avante" },
+            },
+        },
+    },
+    {
+        "MeanderingProgrammer/render-markdown.nvim",
+        opts = {
+            file_types = { "markdown", "codecompanion" },
+            html = { enabled = false },
+            latex = { enabled = false },
+            yaml = { enabled = false },
+        },
+        ft = { "markdown", "codecompanion" },
+    },
+    {
+        "olimorris/codecompanion.nvim",
+        dependencies = {
+            "nvim-lua/plenary.nvim",
+            "nvim-treesitter/nvim-treesitter",
+            "Davidyz/VectorCode",
+        },
+        cmd = { "CodeCompanion", "CodeCompanionChat", "CodeCompanionActions", "CodeCompanionCmd" },
+        keys = {
+            { "<leader>ac", "<cmd>CodeCompanionChat Toggle<cr>", mode = { "n", "v" }, desc = "CodeCompanion: Toggle Chat" },
+            { "<leader>aa", "<cmd>CodeCompanionActions<cr>",     mode = { "n", "v" }, desc = "CodeCompanion: Actions" },
+            { "<leader>ai", ":CodeCompanion ",                   mode = { "n", "v" }, desc = "CodeCompanion: Inline Prompt" },
+            {
+                "<leader>ar",
+                ":CodeCompanion Rephrase and improve the selected text, keeping the same meaning and tone.<cr>",
+                mode = { "v" },
+                desc = "CodeCompanion: Rephrase selection",
+            },
+        },
+        opts = function()
+            local cfg_dir = vim.uv.fs_realpath(vim.fn.stdpath("config")) or vim.fn.stdpath("config")
+            local opts = {
+                display = {
+                    chat = {
+                        -- Set show_reasoning = true (with fold_reasoning = true) to inspect model thinking
+                        show_reasoning = false,
+                        fold_reasoning = true,
+                    },
+                },
+                strategies = {
+                    chat = { adapter = "ollama" },
+                    inline = { adapter = "ollama" },
+                },
+                adapters = {
+                    ollama = function()
+                        return require("codecompanion.adapters").extend("ollama", {
+                            env = {
+                                url = "http://127.0.0.1:8081", -- strata
+                            },
+                            schema = {
+                                model = {
+                                    default = "qwen4-35b-a3b-ud-q8_k_xl",
+                                },
+                            },
+                        })
+                    end,
+                },
+            }
+
+            if vim.fn.executable("vectorcode") == 1 then
+                opts.extensions = {
+                    vectorcode = {
+                        opts = {
+                            prompt_library = {
+                                ["Neovim Config & Plugins"] = {
+                                    project_root = cfg_dir,
+                                    file_patterns = { "init.lua", "lua/**/*.lua", "ftplugin/**/*.lua" },
+                                },
+                            },
+                            tool_group = {
+                                enabled = true,
+                                extras = {},
+                                collapse = false,
+                            },
+                            tool_opts = {
+                                query = {
+                                    max_num = { chunk = -1, document = -1 },
+                                    default_num = { chunk = 50, document = 10 },
+                                    include_stderr = false,
+                                    use_lsp = false,
+                                    no_duplicate = true,
+                                    chunk_mode = false,
+                                },
+                            },
+                        },
+                    },
+                }
+            end
+
+            return opts
+        end,
+    },
+    {
+        "folke/sidekick.nvim",
+        event = "VeryLazy",
+        opts = {},
+        keys = {
+            {
+                "<leader>as",
+                function()
+                    require("sidekick.cli").toggle()
+                end,
+                mode = { "n", "v" },
+                desc = "Sidekick: Toggle AI CLI",
+            },
+        },
+    },
+    {
+        "nickjvandyke/opencode.nvim",
+        dependencies = {
+            "folke/snacks.nvim",
+        },
+        keys = {
+            {
+                "<leader>at",
+                function()
+                    require("opencode").toggle()
+                end,
+                mode = { "n", "t" },
+                desc = "OpenCode: Toggle Terminal",
+            },
+            {
+                "<leader>ao",
+                function()
+                    require("opencode").ask("@this: ")
+                end,
+                mode = { "n", "x" },
+                desc = "OpenCode: Ask",
+            },
+            {
+                "<leader>ax",
+                function()
+                    require("opencode").select()
+                end,
+                mode = { "n", "x" },
+                desc = "OpenCode: Select",
+            },
+            {
+                "go",
+                function()
+                    return require("opencode").operator("@this")
+                end,
+                mode = { "n", "x" },
+                expr = true,
+                desc = "OpenCode: Send range",
+            },
+            {
+                "goo",
+                function()
+                    return require("opencode").operator("@this") .. "_"
+                end,
+                mode = { "n" },
+                expr = true,
+                desc = "OpenCode: Send line",
             },
         },
     },

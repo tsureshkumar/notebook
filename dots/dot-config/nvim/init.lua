@@ -195,6 +195,26 @@ map("n", "<leader>cp", function() vim.fn.setreg("+", vim.fn.expand("%")) end, { 
 map("n", "<leader>cP", function() vim.fn.setreg("+", vim.fn.expand("%:p")) end, { desc = "Copy absolute path" })
 map("n", "<leader>cs", function() require("utils").switch_case() end, { desc = "Change: Switch Case" })
 
+-- Pinned Reference Window (under \s Scratch group)
+map("x", "<leader>sa", function() require("utils").ref_add() end, { desc = "Reference: Add selection" })
+map("n", "<leader>sr", function() require("utils").ref_toggle("side") end, { desc = "Reference: Toggle side pane" })
+map("n", "<leader>sR", function() require("utils").ref_toggle("top") end, { desc = "Reference: Toggle top pane" })
+map("n", "<leader>sx", function() require("utils").ref_clear() end, { desc = "Reference: Clear" })
+
+-- Move Line / Visual Block Up & Down (VS Code style: Alt+Up/Down & Alt+k/j)
+map("n", "<A-Down>", "<cmd>silent! execute 'move .+' . v:count1<cr>==", { desc = "Move line down" })
+map("n", "<A-Up>", "<cmd>silent! execute 'move .-' . (v:count1 + 1)<cr>==", { desc = "Move line up" })
+map("i", "<A-Down>", "<esc><cmd>silent! m .+1<cr>==gi", { desc = "Move line down" })
+map("i", "<A-Up>", "<esc><cmd>silent! m .-2<cr>==gi", { desc = "Move line up" })
+map("x", "<A-Down>", ":<C-u>silent! execute \"'<,'>move '>+\" . v:count1<cr>gv=gv", { desc = "Move block down", silent = true })
+map("x", "<A-Up>", ":<C-u>silent! execute \"'<,'>move '<-\" . (v:count1 + 1)<cr>gv=gv", { desc = "Move block up", silent = true })
+map("n", "<A-j>", "<cmd>silent! execute 'move .+' . v:count1<cr>==", { desc = "Move line down" })
+map("n", "<A-k>", "<cmd>silent! execute 'move .-' . (v:count1 + 1)<cr>==", { desc = "Move line up" })
+map("i", "<A-j>", "<esc><cmd>silent! m .+1<cr>==gi", { desc = "Move line down" })
+map("i", "<A-k>", "<esc><cmd>silent! m .-2<cr>==gi", { desc = "Move line up" })
+map("x", "<A-j>", ":<C-u>silent! execute \"'<,'>move '>+\" . v:count1<cr>gv=gv", { desc = "Move block down", silent = true })
+map("x", "<A-k>", ":<C-u>silent! execute \"'<,'>move '<-\" . (v:count1 + 1)<cr>gv=gv", { desc = "Move block up", silent = true })
+
 -- 3. Plugin Manager (lazy.nvim)
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
@@ -466,6 +486,7 @@ local plugins = {
             local fzf = require("fzf-lua")
             fzf.setup({ fzf_opts = { ["--layout"] = "reverse" }, winopts = { height = 0.85, width = 0.80, preview = { layout = "vertical" } } })
             vim.keymap.set("n", "<leader>ff", fzf.files, { desc = "Files" })
+            vim.keymap.set("n", "<leader>fo", fzf.oldfiles, { desc = "Recent Files" })
             vim.keymap.set("n", "<leader>fg", fzf.live_grep, { desc = "Grep" })
             vim.keymap.set("n", "<leader>fb", fzf.buffers, { desc = "Buffers" })
             vim.keymap.set("n", "<leader>fw", fzf.grep_cword, { desc = "Word under cursor" })
@@ -575,6 +596,45 @@ local plugins = {
     { "iamcco/markdown-preview.nvim", ft = "markdown",                                                                                                                                                                                                                                        build = "cd app && npm install" },
     { "terrastruct/d2-vim",           ft = { "d2" },                                                                                                                                                                                                                                          config = function() vim.g.d2_ascii_preview = 1 end },
     { "rmagatti/auto-session",        lazy = false,                                                                                                                                                                                                                                           opts = { auto_restore = true } },
+
+    -- CSV Viewing & Editing
+    {
+        "hat0uma/csvview.nvim",
+        ft = { "csv", "tsv" },
+        cmd = { "CsvViewEnable", "CsvViewDisable", "CsvViewToggle" },
+        keys = {
+            { "<leader>cv", "<cmd>CsvViewToggle<cr>", desc = "Toggle CSV View" },
+        },
+        opts = {
+            parser = { comments = { "#", "//" } },
+            view = {
+                display_mode = "border",
+                sticky_header = { enabled = true },
+            },
+            keymaps = {
+                textobject_field_inner = { "ic", mode = { "o", "x" } },
+                textobject_field_outer = { "ac", mode = { "o", "x" } },
+                jump_next_field_end = { "<Tab>", mode = { "n", "v" } },
+                jump_prev_field_end = { "<S-Tab>", mode = { "n", "v" } },
+                jump_next_row = { "<Enter>", mode = { "n", "v" } },
+                jump_prev_row = { "<S-Enter>", mode = { "n", "v" } },
+            },
+        },
+        config = function(_, opts)
+            require("csvview").setup(opts)
+            vim.api.nvim_create_autocmd("FileType", {
+                pattern = { "csv", "tsv" },
+                callback = function(args)
+                    require("csvview").enable(args.buf)
+                end,
+            })
+        end,
+    },
+    {
+        "cameron-wags/rainbow_csv.nvim",
+        config = true,
+        lazy = false,
+    },
 
     -- On-Demand Plugin Groups (loaded explicitly via :Init*Plugins commands)
     { "mfussenegger/nvim-jdtls",              lazy = true },
