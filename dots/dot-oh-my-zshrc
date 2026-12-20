@@ -141,3 +141,8 @@ export GO111MODULE=on
 
 
 test -f "~/.git-flow-completion.zsh" && source ~/.git-flow-completion.zsh
+
+# Smart directory movement with zoxide + fzf
+if [[ -f "$HOME/my/notebook/dots/dot-config/zsh/smart-cd.zsh" ]]; then
+  source "$HOME/my/notebook/dots/dot-config/zsh/smart-cd.zsh"
+fi
