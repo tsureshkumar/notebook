@@ -29,3 +29,6 @@ prepend_previewers = [
   # Rich media metadata via mediainfo.yazi
   { mime = "{audio,video,image}/*", run = "mediainfo" },
 ]
+
+linemode = "size_and_count"
+

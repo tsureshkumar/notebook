@@ -110,3 +110,8 @@ desc = "Zoom in preview image"
 on   = "-"
 run  = "plugin zoom -1"
 desc = "Zoom out preview image"
+
+[[mgr.prepend_keymap]]
+on   = "C"
+run  = 'shell --block -- "$HOME/my/notebook/dots/dot-config/yazi/log-comment.sh" %s'
+desc = "Log selected files with comment (fzf history) to ~/.yazi/comments.txt"
