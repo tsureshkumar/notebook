@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "pi-cwd",
+    "version": "1.0.0",
+    "description": "Locked down: only current working directory + ~/.pi, with network access"
+  },
+  "extends": "default",
+  "workdir": {
+    "access": "readwrite"
+  },
+  "filesystem": {
+    "allow": [
+      "$HOME/.pi"
+    ],
+    "read": [
+      "$HOME/.local/share/mise"
+    ]
+  },
+  "network": {
+    "block": false
+  }
+}

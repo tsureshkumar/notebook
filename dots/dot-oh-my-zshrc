@@ -142,6 +142,22 @@ export GO111MODULE=on
 
 test -f "~/.git-flow-completion.zsh" && source ~/.git-flow-completion.zsh
 
+# pi-cli: nono-sandboxed pi wrapper with session/tool presets and glow rendering
+if [[ -x "$HOME/my/notebook/bin/pi-cli" ]]; then
+  function pi-cli() {
+    "$HOME/my/notebook/bin/pi-cli" "$@"
+  }
+  alias pic='pi-cli'
+  alias pic-cwd='pi-cli --nono cwd'
+  alias pic-off='pi-cli --nono cwd-offline'
+  alias pic-desk='pi-cli --nono desktop-offline'
+  alias pic-net='pi-cli --nono net-only'
+  alias pic-lock='pi-cli --locked'
+  alias pig='pi-cli --glow'
+  alias pigp='pi-cli --glow-pager'
+  alias pigt='pi-cli --glow-tui'
+fi
+
 # Smart directory movement with zoxide + fzf
 if [[ -f "$HOME/my/notebook/dots/dot-config/zsh/smart-cd.zsh" ]]; then
   source "$HOME/my/notebook/dots/dot-config/zsh/smart-cd.zsh"

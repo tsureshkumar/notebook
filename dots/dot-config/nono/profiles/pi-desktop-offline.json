@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "pi-desktop-offline",
+    "version": "1.0.0",
+    "description": "Full user home/desktop access, network blocked"
+  },
+  "extends": "default",
+  "workdir": {
+    "access": "readwrite"
+  },
+  "filesystem": {
+    "allow": [
+      "$HOME"
+    ]
+  },
+  "network": {
+    "block": true
+  }
+}

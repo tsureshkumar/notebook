@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "pi-net-only",
+    "version": "1.0.0",
+    "description": "No local project/cwd files, ~/.pi only, network allowed"
+  },
+  "extends": "default",
+  "workdir": {
+    "access": "none"
+  },
+  "filesystem": {
+    "allow": [
+      "$HOME/.pi"
+    ],
+    "read": [
+      "$HOME/.local/share/mise"
+    ]
+  },
+  "network": {
+    "block": false
+  }
+}

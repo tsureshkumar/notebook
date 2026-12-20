@@ -1,0 +1,243 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+
+SCRIPT_DIR="${0:A:h}"
+REPO_ROOT="${SCRIPT_DIR:h}"
+PROFILE_DIR="${PI_NONO_PROFILE_DIR:-$REPO_ROOT/dots/dot-config/nono/profiles}"
+
+usage() {
+  cat <<'EOF'
+pi-cli - Wrap pi with nono sandbox profiles, session/tool presets, and glow rendering
+
+Usage:
+  pi-cli [wrapper-options] [--] [pi-options...] [prompt/@files...]
+
+Sandbox / nono profiles (-P / --nono / --sandbox):
+  cwd               Locked down: current dir + ~/.pi only, network allowed (pi-cwd.json)
+  cwd-offline       Local current dir + ~/.pi only, network blocked (pi-cwd-offline.json)
+  offline           Alias for cwd-offline
+  desktop-offline   Full user home/desktop, network blocked (pi-desktop-offline.json)
+  desktop           Alias for desktop-offline
+  net-only          No local project files, ~/.pi only, network allowed (pi-net-only.json)
+  net               Alias for net-only
+  none | off        Run pi directly without nono (default)
+  <name|path>       Any other nono profile name or JSON file path
+
+Nono options:
+  --nono-verbose    Show nono banner/summary (default: silent -s)
+  --nono-flag <arg> Pass an extra flag to nono run (repeatable)
+
+Pi presets (arbitrary pi flags also pass through):
+  --locked          Shortcut: --nono cwd (if unset) + --no-session + --no-tools
+  --ephemeral       Add --no-session
+  --notools         Add --no-tools
+  --ro, --readonly  Add --tools read,grep,find,ls
+
+Glow output modes (implies pi -p unless -p/--print already given):
+  --glow            Pipe pi output through glow (inline, no pager)
+  --glow-pager      Pipe pi output through glow -p (pager)
+  --pager           Alias for --glow-pager
+  --glow-tui        Capture pi output to temp .md and open in glow -t (TUI)
+  --tui             Alias for --glow-tui
+  --glow-style <s>  Pass -s <s> to glow
+  --glow-width <w>  Pass -w <w> to glow
+
+Other:
+  --dry-run         Print the resolved command without executing
+  -H, --help-cli    Show this help (use -h/--help for pi's own help)
+
+Examples:
+  pi-cli --nono cwd --ephemeral --glow "Explain this repo"
+  pi-cli -P cwd-offline --ro --glow-pager "Review main.py"
+  pi-cli -P net-only --no-session --notools --glow-tui "Compare HTTP/2 vs HTTP/3"
+  pi-cli --locked -p "Summarize without tools or session"
+  pi-cli -P desktop-offline --continue
+EOF
+}
+
+nono_profile=""
+nono_silent=1
+nono_extra_flags=()
+pi_args=()
+glow_mode=""
+glow_args=()
+dry_run=0
+locked=0
+has_print_flag=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    -H|--help-cli)
+      usage
+      exit 0
+      ;;
+    -P|--nono|--sandbox)
+      if (( $# < 2 )); then
+        print -u2 "pi-cli: $1 requires an argument"
+        exit 2
+      fi
+      nono_profile="$2"
+      shift 2
+      ;;
+    --nono=*|--sandbox=*)
+      nono_profile="${1#*=}"
+      shift
+      ;;
+    --nono-verbose)
+      nono_silent=0
+      shift
+      ;;
+    --nono-flag)
+      if (( $# < 2 )); then
+        print -u2 "pi-cli: --nono-flag requires an argument"
+        exit 2
+      fi
+      nono_extra_flags+=("$2")
+      shift 2
+      ;;
+    --nono-flag=*)
+      nono_extra_flags+=("${1#*=}")
+      shift
+      ;;
+    --locked)
+      locked=1
+      pi_args+=(--no-session --no-tools)
+      shift
+      ;;
+    --ephemeral)
+      pi_args+=(--no-session)
+      shift
+      ;;
+    --notools)
+      pi_args+=(--no-tools)
+      shift
+      ;;
+    --ro|--readonly)
+      pi_args+=(--tools read,grep,find,ls)
+      shift
+      ;;
+    --glow)
+      glow_mode="inline"
+      shift
+      ;;
+    --glow-pager|--pager)
+      glow_mode="pager"
+      shift
+      ;;
+    --glow-tui|--tui)
+      glow_mode="tui"
+      shift
+      ;;
+    --glow-style)
+      if (( $# < 2 )); then
+        print -u2 "pi-cli: --glow-style requires an argument"
+        exit 2
+      fi
+      glow_args+=(-s "$2")
+      shift 2
+      ;;
+    --glow-width)
+      if (( $# < 2 )); then
+        print -u2 "pi-cli: --glow-width requires an argument"
+        exit 2
+      fi
+      glow_args+=(-w "$2")
+      shift 2
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    --)
+      shift
+      pi_args+=("$@")
+      break
+      ;;
+    -p|--print)
+      has_print_flag=1
+      pi_args+=("$1")
+      shift
+      ;;
+    *)
+      pi_args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if (( locked )) && [[ -z "$nono_profile" ]]; then
+  nono_profile="cwd"
+fi
+
+if [[ -n "$glow_mode" ]] && (( ! has_print_flag )); then
+  pi_args=(-p "${pi_args[@]}")
+fi
+
+resolved_profile=""
+case "$nono_profile" in
+  ""|none|off)
+    resolved_profile=""
+    ;;
+  cwd)
+    resolved_profile="$PROFILE_DIR/pi-cwd.json"
+    ;;
+  cwd-offline|offline)
+    resolved_profile="$PROFILE_DIR/pi-cwd-offline.json"
+    ;;
+  desktop-offline|desktop)
+    resolved_profile="$PROFILE_DIR/pi-desktop-offline.json"
+    ;;
+  net-only|net)
+    resolved_profile="$PROFILE_DIR/pi-net-only.json"
+    ;;
+  *)
+    resolved_profile="$nono_profile"
+    ;;
+esac
+
+cmd=()
+if [[ -n "$resolved_profile" ]]; then
+  cmd+=(nono run)
+  (( nono_silent )) && cmd+=(-s)
+  if [[ "$nono_profile" != "net-only" && "$nono_profile" != "net" ]]; then
+    cmd+=(--allow-cwd)
+  fi
+  cmd+=(--profile "$resolved_profile")
+  if (( ${#nono_extra_flags[@]} > 0 )); then
+    cmd+=("${nono_extra_flags[@]}")
+  fi
+  cmd+=(--)
+fi
+
+cmd+=(pi)
+if (( ${#pi_args[@]} > 0 )); then
+  cmd+=("${pi_args[@]}")
+fi
+
+if (( dry_run )); then
+  print -r -- "${(q-)cmd[@]}"
+  case "$glow_mode" in
+    inline) print -r -- "| glow ${glow_args[*]} -" ;;
+    pager)  print -r -- "| glow -p ${glow_args[*]} -" ;;
+    tui)    print -r -- "> tmp.md && glow -t ${glow_args[*]} tmp.md" ;;
+  esac
+  exit 0
+fi
+
+case "$glow_mode" in
+  "")
+    exec "${cmd[@]}"
+    ;;
+  inline)
+    "${cmd[@]}" | glow "${glow_args[@]}" -
+    ;;
+  pager)
+    "${cmd[@]}" | glow -p "${glow_args[@]}" -
+    ;;
+  tui)
+    tmpfile="$(mktemp -t pi-glow-XXXXXX).md"
+    trap 'rm -f -- "$tmpfile"' EXIT INT TERM
+    "${cmd[@]}" > "$tmpfile"
+    glow -t "${glow_args[@]}" "$tmpfile"
+    ;;
+esac
