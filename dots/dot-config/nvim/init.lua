@@ -840,3 +840,10 @@ if ok then ab.setup({ host = "127.0.0.1", port = 7777, enable_shell = true }) en
 vim.api.nvim_create_autocmd("TextYankPost", { callback = function() vim.highlight.on_yank() end })
 vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" },
     { pattern = { "*.h", "*.c" }, callback = function() vim.bo.filetype = "c.doxygen" end })
+
+-- Open file/URL under cursor with system opener
+if vim.fn.has("macunix") == 1 then
+    vim.keymap.set("n", "gp", ":silent !open <cfile><CR>:redraw!<CR>", { silent = true, desc = "Open <cfile> (macOS)" })
+elseif vim.fn.has("unix") == 1 then
+    vim.keymap.set("n", "gp", ":silent !xdg-open <cfile> &<CR>:redraw!<CR>", { silent = true, desc = "Open <cfile> (Linux)" })
+end

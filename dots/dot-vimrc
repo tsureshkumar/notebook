@@ -305,6 +305,12 @@ imap <C-k>     <Plug>(neosnippet_expand_or_jump)
 smap <C-k>     <Plug>(neosnippet_expand_or_jump)
 xmap <C-k>     <Plug>(neosnippet_expand_target)
 
+if has('macunix')
+    nnoremap gp :silent !open <cfile><CR>:redraw!<CR>
+elseif has('unix')
+    nnoremap gp :silent !xdg-open <cfile> &<CR>:redraw!<CR>
+endif
+
 " Autocommands
 augroup global_cmds
     autocmd!
