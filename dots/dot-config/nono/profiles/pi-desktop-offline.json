@@ -2,7 +2,7 @@
   "meta": {
     "name": "pi-desktop-offline",
     "version": "1.0.0",
-    "description": "Full user home/desktop access, network blocked"
+    "description": "Desktop/Documents/Downloads + ~/.pi + cwd, network blocked (no full $HOME)"
   },
   "extends": "default",
   "workdir": {
@@ -10,7 +10,13 @@
   },
   "filesystem": {
     "allow": [
-      "$HOME"
+      "$HOME/Desktop",
+      "$HOME/Documents",
+      "$HOME/Downloads",
+      "$HOME/.pi"
+    ],
+    "read": [
+      "$HOME/.local/share/mise"
     ]
   },
   "network": {

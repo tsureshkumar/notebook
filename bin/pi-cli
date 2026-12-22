@@ -195,11 +195,27 @@ case "$nono_profile" in
     ;;
 esac
 
+cleanup_paths=()
+cleanup() {
+  local p
+  for p in "${cleanup_paths[@]}"; do
+    rm -rf -- "$p"
+  done
+}
+trap cleanup EXIT INT TERM
+
 cmd=()
+scratch_dir=""
 if [[ -n "$resolved_profile" ]]; then
   cmd+=(nono run)
   (( nono_silent )) && cmd+=(-s)
-  if [[ "$nono_profile" != "net-only" && "$nono_profile" != "net" ]]; then
+  if [[ "$nono_profile" == "net-only" || "$nono_profile" == "net" ]]; then
+    # Start net-only in an isolated empty directory so extensions don't fall back
+    # to '/' (e.g. mkdir '/.pi') and the caller's cwd stays completely unexposed.
+    scratch_dir="$(mktemp -d -t pi-net-XXXXXX)"
+    cleanup_paths+=("$scratch_dir")
+    cmd+=(--workdir "$scratch_dir")
+  else
     cmd+=(--allow-cwd)
   fi
   cmd+=(--profile "$resolved_profile")
@@ -215,6 +231,7 @@ if (( ${#pi_args[@]} > 0 )); then
 fi
 
 if (( dry_run )); then
+  [[ -n "$scratch_dir" ]] && print -r -- "cd ${(q-)scratch_dir} &&"
   print -r -- "${(q-)cmd[@]}"
   case "$glow_mode" in
     inline) print -r -- "| glow ${glow_args[*]} -" ;;
@@ -224,9 +241,13 @@ if (( dry_run )); then
   exit 0
 fi
 
+if [[ -n "$scratch_dir" ]]; then
+  cd -- "$scratch_dir"
+fi
+
 case "$glow_mode" in
   "")
-    exec "${cmd[@]}"
+    "${cmd[@]}"
     ;;
   inline)
     "${cmd[@]}" | glow "${glow_args[@]}" -
@@ -236,7 +257,7 @@ case "$glow_mode" in
     ;;
   tui)
     tmpfile="$(mktemp -t pi-glow-XXXXXX).md"
-    trap 'rm -f -- "$tmpfile"' EXIT INT TERM
+    cleanup_paths+=("$tmpfile")
     "${cmd[@]}" > "$tmpfile"
     glow -t "${glow_args[@]}" "$tmpfile"
     ;;
