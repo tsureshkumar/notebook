@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Temporarily toggle floating windows (e.g. Preview / PDFs) into side-by-side
+# split mode (h_tiles), and toggle them back to floating when done.
+#
+# Usage:
+#   aerospace-toggle-split          Toggle the focused window
+#   aerospace-toggle-split --all    Toggle all floating (or previously toggled)
+#                                   windows in the focused workspace
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/aerospace"
+state_file="$state_dir/split-toggle.state"
+ws_state_file="$state_dir/split-toggle-ws.state"
+mkdir -p "$state_dir"
+touch "$state_file" "$ws_state_file"
+
+mode="focused"
+if [[ "${1:-}" == "--all" ]]; then
+  mode="all"
+elif [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
+
+cur_ws="$(aerospace list-workspaces --focused)"
+
+was_floating() {
+  local wid="$1"
+  grep -Fxq -- "$wid" "$state_file"
+}
+
+mark_floating() {
+  local wid="$1"
+  grep -Fxq -- "$wid" "$state_file" || printf '%s\n' "$wid" >> "$state_file"
+}
+
+unmark_floating() {
+  local wid="$1"
+  local tmp
+  tmp="$(mktemp)"
+  grep -Fxv -- "$wid" "$state_file" > "$tmp" || true
+  mv "$tmp" "$state_file"
+}
+
+save_ws_layout_if_unset() {
+  local ws="$1" layout="$2"
+  grep -q "^${ws}=" "$ws_state_file" || printf '%s=%s\n' "$ws" "$layout" >> "$ws_state_file"
+}
+
+restore_ws_layout() {
+  local ws="$1"
+  local prev
+  prev="$(grep "^${ws}=" "$ws_state_file" | head -n 1 | cut -d= -f2- || true)"
+  if [[ -n "$prev" ]]; then
+    aerospace layout --workspace "$ws" --root "$prev" || true
+    local tmp
+    tmp="$(mktemp)"
+    grep -v "^${ws}=" "$ws_state_file" > "$tmp" || true
+    mv "$tmp" "$ws_state_file"
+  fi
+}
+
+has_tracked_in_ws() {
+  local ws="$1"
+  local wid
+  while IFS= read -r wid; do
+    [[ -z "$wid" ]] && continue
+    if was_floating "$wid"; then
+      return 0
+    fi
+  done < <(aerospace list-windows --workspace "$ws" --format '%{window-id}')
+  return 1
+}
+
+if [[ "$mode" == "all" ]]; then
+  floating_ids=()
+  tracked_ids=()
+  sample_tiled_layout=""
+
+  while IFS='|' read -r wid wlayout; do
+    [[ -z "$wid" ]] && continue
+    if [[ "$wlayout" == "floating" ]]; then
+      floating_ids+=("$wid")
+    else
+      [[ -z "$sample_tiled_layout" ]] && sample_tiled_layout="$wlayout"
+      if was_floating "$wid"; then
+        tracked_ids+=("$wid")
+      fi
+    fi
+  done < <(aerospace list-windows --workspace "$cur_ws" --format '%{window-id}|%{window-layout}')
+
+  if (( ${#floating_ids[@]} > 0 )); then
+    [[ -n "$sample_tiled_layout" && "$sample_tiled_layout" != "h_tiles" ]] \
+      && save_ws_layout_if_unset "$cur_ws" "$sample_tiled_layout"
+    for wid in "${floating_ids[@]}"; do
+      mark_floating "$wid"
+      aerospace layout --window-id "$wid" tiling || true
+    done
+    aerospace layout --workspace "$cur_ws" --root h_tiles || true
+  elif (( ${#tracked_ids[@]} > 0 )); then
+    for wid in "${tracked_ids[@]}"; do
+      aerospace layout --window-id "$wid" floating || true
+      unmark_floating "$wid"
+    done
+    restore_ws_layout "$cur_ws"
+  fi
+  exit 0
+fi
+
+# Single focused window mode
+IFS='|' read -r wid wlayout < <(aerospace list-windows --focused --format '%{window-id}|%{window-layout}')
+[[ -z "${wid:-}" ]] && exit 0
+
+if [[ "$wlayout" == "floating" ]]; then
+  # Record current tiled layout (if any) before switching workspace to h_tiles
+  sample_tiled_layout="$(aerospace list-windows --workspace "$cur_ws" --format '%{window-layout}' \
+    | grep -v '^floating$' | head -n 1 || true)"
+  if [[ -n "$sample_tiled_layout" && "$sample_tiled_layout" != "h_tiles" ]]; then
+    save_ws_layout_if_unset "$cur_ws" "$sample_tiled_layout"
+  fi
+  mark_floating "$wid"
+  aerospace layout --window-id "$wid" tiling
+  aerospace layout --workspace "$cur_ws" --root h_tiles || true
+elif was_floating "$wid"; then
+  aerospace layout --window-id "$wid" floating
+  unmark_floating "$wid"
+  if ! has_tracked_in_ws "$cur_ws"; then
+    restore_ws_layout "$cur_ws"
+  fi
+else
+  # Normal tiled window: toggle between split (h_tiles) and accordion (h_accordion)
+  if [[ "$wlayout" == "h_tiles" || "$wlayout" == "v_tiles" ]]; then
+    aerospace layout --workspace "$cur_ws" --root h_accordion
+  else
+    aerospace layout --workspace "$cur_ws" --root h_tiles
+  fi
+fi

@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Synchronized keystroke scrolling across all windows (or a chosen subset)
+# in the focused AeroSpace workspace using AppleScript System Events.
+#
+# Requires macOS Accessibility permission for AeroSpace / osascript.
+#
+# Usage:
+#   aerospace-sync-scroll down [N]     Scroll down (default: 4 arrow presses)
+#   aerospace-sync-scroll up [N]       Scroll up (default: 4 arrow presses)
+#   aerospace-sync-scroll page-down    Scroll down one page (Page Down)
+#   aerospace-sync-scroll page-up      Scroll up one page (Page Up)
+#   aerospace-sync-scroll top          Jump to top (Home)
+#   aerospace-sync-scroll bottom       Jump to bottom (End)
+#   aerospace-sync-scroll pick         Choose specific windows in this workspace
+#   aerospace-sync-scroll clear        Reset to all windows in this workspace
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/aerospace"
+mkdir -p "$state_dir"
+
+action="${1:-}"
+count="${2:-4}"
+
+if [[ -z "$action" || "$action" == "-h" || "$action" == "--help" ]]; then
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
+
+cur_ws="$(aerospace list-workspaces --focused)"
+safe_ws="$(printf '%s' "$cur_ws" | tr -c 'A-Za-z0-9_.-' '_')"
+state_file="$state_dir/sync-scroll-ws-${safe_ws}.state"
+
+list_ws_window_ids() {
+  aerospace list-windows --workspace "$cur_ws" --format '%{window-id}' | sed '/^$/d'
+}
+
+if [[ "$action" == "clear" ]]; then
+  rm -f -- "$state_file"
+  exit 0
+fi
+
+if [[ "$action" == "pick" ]]; then
+  picked="$(python3 - "$cur_ws" <<'PY'
+import json, subprocess, sys
+
+ws = sys.argv[1]
+out = subprocess.check_output(
+    [
+        "aerospace", "list-windows", "--workspace", ws,
+        "--format", "%{window-id}|%{app-name}|%{window-title}",
+    ],
+    text=True,
+)
+items = []
+for line in out.splitlines():
+    if not line.strip():
+        continue
+    parts = line.split("|", 2)
+    wid = parts[0]
+    app = parts[1] if len(parts) > 1 else ""
+    title = (parts[2] if len(parts) > 2 else "")[:60]
+    label = f"{wid} | {app} — {title}" if title else f"{wid} | {app}"
+    items.append(label)
+
+if not items:
+    sys.exit(0)
+
+as_items = ", ".join(json.dumps(i) for i in items)
+script = (
+    f'choose from list {{{as_items}}} '
+    f'with title "Sync Scroll — Workspace {ws}" '
+    f'with prompt "Select windows to scroll together (Cmd-click for multiple):" '
+    f'with multiple selections allowed'
+)
+proc = subprocess.run(
+    ["osascript", "-e", script],
+    capture_output=True,
+    text=True,
+    check=False,
+)
+if proc.returncode != 0 or proc.stdout.strip() == "false":
+    sys.exit(0)
+
+for entry in proc.stdout.strip().split(", "):
+    wid = entry.split(" | ", 1)[0].strip()
+    if wid.isdigit():
+        print(wid)
+PY
+)"
+  if [[ -n "$picked" ]]; then
+    printf '%s\n' "$picked" > "$state_file"
+  fi
+  exit 0
+fi
+
+# Map action -> macOS virtual key code & repeat count
+case "$action" in
+  down)      key_code=125; repeat_n="$count" ;; # Down Arrow
+  up)        key_code=126; repeat_n="$count" ;; # Up Arrow
+  page-down) key_code=121; repeat_n=1 ;;        # Page Down
+  page-up)   key_code=116; repeat_n=1 ;;        # Page Up
+  top)       key_code=115; repeat_n=1 ;;        # Home
+  bottom)    key_code=119; repeat_n=1 ;;        # End
+  *)
+    printf 'aerospace-sync-scroll: unknown action: %s\n' "$action" >&2
+    exit 2
+    ;;
+esac
+
+# Gather active window IDs in current workspace
+all_ids=()
+while IFS= read -r wid; do
+  [[ -n "$wid" ]] && all_ids+=("$wid")
+done < <(list_ws_window_ids)
+
+(( ${#all_ids[@]} == 0 )) && exit 0
+
+# Use saved selection if present and still valid in this workspace; otherwise all windows
+target_ids=()
+if [[ -s "$state_file" ]]; then
+  while IFS= read -r saved; do
+    [[ -z "$saved" ]] && continue
+    for wid in "${all_ids[@]}"; do
+      if [[ "$wid" == "$saved" ]]; then
+        target_ids+=("$saved")
+        break
+      fi
+    done
+  done < "$state_file"
+fi
+
+if (( ${#target_ids[@]} == 0 )); then
+  target_ids=("${all_ids[@]}")
+fi
+
+orig_win="$(aerospace list-windows --focused --format '%{window-id}' 2>/dev/null | head -n 1 || true)"
+
+for wid in "${target_ids[@]}"; do
+  aerospace focus --window-id "$wid" >/dev/null 2>&1 || continue
+  osascript \
+    -e "delay 0.03" \
+    -e "tell application \"System Events\" to repeat ${repeat_n} times" \
+    -e "  key code ${key_code}" \
+    -e "end repeat" >/dev/null 2>&1 || true
+done
+
+if [[ -n "$orig_win" ]]; then
+  aerospace focus --window-id "$orig_win" >/dev/null 2>&1 || true
+fi

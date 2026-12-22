@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Move a window to the next adjacent monitor's visible workspace (or next
+# workspace when on a single monitor) and switch that workspace to split mode
+# (h_tiles) without stealing focus by default.
+#
+# Usage:
+#   aerospace-open-adjacent [--focus] [--layout h_tiles|v_tiles]
+#                           [--window-id ID | --app BUNDLE_ID [--match REGEX]]
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+focus=0
+split_layout="h_tiles"
+win_id=""
+app_id=""
+title_regex=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --focus)
+      focus=1
+      shift
+      ;;
+    --layout)
+      split_layout="${2:?--layout requires a value (e.g. h_tiles or v_tiles)}"
+      shift 2
+      ;;
+    --window-id)
+      win_id="${2:?--window-id requires a value}"
+      shift 2
+      ;;
+    --app)
+      app_id="${2:?--app requires a bundle id}"
+      shift 2
+      ;;
+    --match)
+      title_regex="${2:?--match requires a regex}"
+      shift 2
+      ;;
+    -h|--help)
+      sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      printf 'aerospace-open-adjacent: unknown option: %s\n' "$1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+cur_ws="$(aerospace list-workspaces --focused)"
+cur_mon="$(aerospace list-monitors --focused --format '%{monitor-id}')"
+
+# Resolve target window id
+if [[ -z "$win_id" && -n "$app_id" ]]; then
+  while IFS='|' read -r wid title; do
+    [[ -z "$wid" ]] && continue
+    if [[ -z "$title_regex" || "$title" =~ $title_regex ]]; then
+      win_id="$wid"
+    fi
+  done < <(aerospace list-windows --app-bundle-id "$app_id" --format '%{window-id}|%{window-title}')
+fi
+
+if [[ -z "$win_id" ]]; then
+  win_id="$(aerospace list-windows --focused --format '%{window-id}' 2>/dev/null | head -n 1 || true)"
+fi
+
+[[ -z "$win_id" ]] && exit 0
+
+# Pick next adjacent monitor's visible workspace; fall back to next workspace on single monitor
+monitors=()
+while IFS= read -r m; do
+  [[ -n "$m" ]] && monitors+=("$m")
+done < <(aerospace list-monitors --format '%{monitor-id}')
+
+target_ws=""
+count="${#monitors[@]}"
+if (( count >= 2 )); then
+  idx=-1
+  for i in "${!monitors[@]}"; do
+    if [[ "${monitors[$i]}" == "$cur_mon" ]]; then
+      idx="$i"
+      break
+    fi
+  done
+  if (( idx >= 0 )); then
+    target_idx=$(( (idx + 1) % count ))
+    target_mon="${monitors[$target_idx]}"
+    target_ws="$(aerospace list-workspaces --monitor "$target_mon" --visible | head -n 1)"
+  fi
+fi
+
+if [[ -z "$target_ws" || "$target_ws" == "$cur_ws" ]]; then
+  workspaces=()
+  while IFS= read -r ws; do
+    [[ -n "$ws" ]] && workspaces+=("$ws")
+  done < <(aerospace list-workspaces --all)
+  wcount="${#workspaces[@]}"
+  if (( wcount >= 2 )); then
+    widx=-1
+    for i in "${!workspaces[@]}"; do
+      if [[ "${workspaces[$i]}" == "$cur_ws" ]]; then
+        widx="$i"
+        break
+      fi
+    done
+    if (( widx >= 0 )); then
+      target_ws="${workspaces[$(( (widx + 1) % wcount ))]}"
+    fi
+  fi
+fi
+
+[[ -z "$target_ws" ]] && exit 0
+
+# Move window, force tiling, and put target workspace in split mode
+aerospace move-node-to-workspace --window-id "$win_id" "$target_ws"
+aerospace layout --window-id "$win_id" tiling || true
+aerospace layout --workspace "$target_ws" --root "$split_layout" || true
+
+if (( focus )); then
+  aerospace workspace "$target_ws"
+  aerospace focus --window-id "$win_id" || true
+fi

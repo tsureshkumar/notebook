@@ -63,6 +63,9 @@ alt-slash = 'layout tiles horizontal vertical'
 alt-comma = 'layout accordion horizontal vertical'
 alt-f = 'fullscreen'
 alt-shift-space = 'layout floating tiling'
+alt-shift-t = 'exec-and-forget ~/my/notebook/bin/aerospace-toggle-split'
+alt-shift-o = 'exec-and-forget ~/my/notebook/bin/aerospace-open-adjacent'
+alt-shift-slash = 'exec-and-forget ~/my/notebook/bin/aerospace-help --gui'
 
 # Quick smart resize
 alt-minus = 'resize smart -50'
@@ -96,6 +99,7 @@ alt-shift-tab = 'exec-and-forget ~/my/notebook/bin/aerospace-swap-monitors next'
 
 # Submodes
 alt-r = 'mode resize'
+alt-s = 'mode syncscroll'
 alt-shift-semicolon = 'mode service'
 
 # --- Resize Mode ---
@@ -108,11 +112,25 @@ b = 'balance-sizes'
 enter = 'mode main'
 esc = 'mode main'
 
+# --- Sync Scroll Mode ---
+[mode.syncscroll.binding]
+j = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll down'
+k = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll up'
+d = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll page-down'
+u = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll page-up'
+g = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll top'
+shift-g = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll bottom'
+p = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll pick'
+c = 'exec-and-forget ~/my/notebook/bin/aerospace-sync-scroll clear'
+enter = 'mode main'
+esc = 'mode main'
+
 # --- Service Mode ---
 [mode.service.binding]
 esc = ['reload-config', 'mode main']
 r = ['flatten-workspace-tree', 'mode main']
 f = ['layout floating tiling', 'mode main']
+s = ['exec-and-forget ~/my/notebook/bin/aerospace-toggle-split --all', 'mode main']
 backspace = ['close-all-windows-but-current', 'mode main']
 
 # Join windows into a container
@@ -157,6 +175,21 @@ run = ['layout floating']
 if.app-id = 'com.apple.ActivityMonitor'
 run = ['layout floating']
 
+# Open Preview PDFs non-intrusively in split mode on the next adjacent workspace
 [[on-window-detected]]
 if.app-id = 'com.apple.Preview'
+if.window-title-regex-substring = '\.pdf$'
+run = [
+  'layout tiling',
+  'exec-and-forget ~/my/notebook/bin/aerospace-open-adjacent --app com.apple.Preview --match "\.pdf$"',
+]
+
+[[on-window-detected]]
+if.app-id = 'com.apple.Preview'
+run = ['layout floating']
+
+# Float Hammerspoon 4-line nvim scratch pad & scratch terminal
+[[on-window-detected]]
+if.app-id = 'net.kovidgoyal.kitty'
+if.window-title-regex-substring = '^hs-(scratch|term)'
 run = ['layout floating']

@@ -14,7 +14,7 @@ Reload after edits: `aerospace reload-config` (or `⌥ ⇧ ;` then `Esc`)
 | `LG ULTRAGEAR` (right) | `5`, `6`, `7` | `secondary`, `main` | — |
 | `Built-in Retina Display` (far right) | `8`, `9` | `main` | — |
 
-Floating by default: System Settings, Finder, Calculator, Activity Monitor, Preview.
+Floating by default: System Settings, Finder, Calculator, Activity Monitor, Preview (non-PDF windows). Preview **PDFs** auto-open in split mode (`h_tiles`) on the next adjacent monitor/workspace without stealing focus.
 
 ## Windows & Focus
 
@@ -24,6 +24,9 @@ Floating by default: System Settings, Finder, Calculator, Activity Monitor, Prev
 | `⌥ ⇧ H` / `J` / `K` / `L` | Move window left / down / up / right |
 | `⌥ F` | Maximize / restore window (`fullscreen`) |
 | `⌥ ⇧ Space` | Toggle floating vs. tiling |
+| `⌥ ⇧ T` | Toggle focused floating window temporarily to split (`h_tiles`) and back to floating (restoring previous workspace layout) |
+| `⌥ ⇧ O` | Send focused window to next adjacent monitor/workspace in split (`h_tiles`) mode (non-intrusive) |
+| `⌥ ⇧ /` (`⌥ ?`) | Open live searchable keybinding help popup |
 
 ## Layouts & Resize
 
@@ -45,6 +48,19 @@ Default layout is **Accordion** (`accordion-padding = 24`).
 | `⌥ Tab` | Toggle back to previous workspace |
 | `⌥ ⇧ Tab` | Swap all windows between focused workspace and next monitor's visible workspace |
 
+## Sync Scroll Mode (`⌥ S`)
+
+Press `⌥ S` first (scrolls all windows in the current workspace, or only picked windows):
+
+| Key | Action |
+| --- | --- |
+| `J` / `K` | Scroll down / up (4 arrow presses) |
+| `D` / `U` | Page Down / Page Up |
+| `G` / `⇧ G` | Jump to top (`Home`) / bottom (`End`) |
+| `P` | Pick specific windows to sync in this workspace |
+| `C` | Clear selection (sync all windows in workspace again) |
+| `Enter` / `Esc` | Exit Sync Scroll mode |
+
 ## Service Mode (`⌥ ⇧ ;`)
 
 Press `⌥ ⇧ ;` first, then:
@@ -54,5 +70,6 @@ Press `⌥ ⇧ ;` first, then:
 | `Esc` | Reload `aerospace.toml` and return to main mode |
 | `R` | Flatten / reset workspace tree |
 | `F` | Toggle floating / tiling |
+| `S` | Toggle **all** floating windows in current workspace to/from split (`h_tiles`) mode |
 | `Backspace` | Close all other windows in current workspace |
 | `⌥ ⇧ H` / `J` / `K` / `L` | Join window into adjacent container |
