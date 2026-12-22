@@ -1,0 +1,332 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+pic-scratch - Transient single-file pi scratch session with fzf UI
+
+Usage:
+  pic-scratch [ext] [--model <pattern>] [-h|--help]
+
+Examples:
+  pic-scratch py
+  pic-scratch .ts
+  pic-scratch sql --model sonnet
+  pic-scratch            # defaults to md
+
+Inside the fzf prompt:
+  Type a prompt + Enter  Send prompt to pi (updates the single file)
+  Tab                    Copy selected history prompt into input box
+  Enter on empty input   Re-run selected history prompt
+  quit / exit / :q       Finish, copy file to clipboard, and exit
+EOF
+}
+
+ext="md"
+pi_model_args=()
+use_nono=1
+
+SCRIPT_DIR="${0:A:h}"
+REPO_ROOT="${SCRIPT_DIR:h}"
+PROFILE_DIR="${PI_NONO_PROFILE_DIR:-$REPO_ROOT/dots/dot-config/nono/profiles}"
+NONO_PROFILE="${PIC_SCRATCH_NONO_PROFILE:-$PROFILE_DIR/pi-cwd.json}"
+
+while (( $# > 0 )); do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --no-nono)
+      use_nono=0
+      shift
+      ;;
+    --model|-m)
+      if (( $# < 2 )); then
+        print -u2 "pic-scratch: $1 requires an argument"
+        exit 2
+      fi
+      pi_model_args+=(--model "$2")
+      shift 2
+      ;;
+    --model=*)
+      pi_model_args+=(--model "${1#*=}")
+      shift
+      ;;
+    -*)
+      print -u2 "pic-scratch: unknown option: $1"
+      exit 2
+      ;;
+    *)
+      ext="${1#.}"
+      shift
+      ;;
+  esac
+done
+
+for cmd in pi fzf pbcopy python3; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    print -u2 "pic-scratch: required command not found: $cmd"
+    exit 1
+  fi
+done
+
+if (( use_nono )); then
+  if ! command -v nono >/dev/null 2>&1; then
+    print -u2 "pic-scratch: required command not found: nono (pass --no-nono to bypass)"
+    exit 1
+  fi
+  if [[ ! -f "$NONO_PROFILE" ]]; then
+    print -u2 "pic-scratch: nono profile not found: $NONO_PROFILE"
+    exit 1
+  fi
+fi
+
+TMP_DIR="$(mktemp -d -t pic-scratch.XXXXXX)"
+SESSION_DIR="$TMP_DIR/.pi-session"
+HISTORY_FILE="$TMP_DIR/.prompt-history"
+PROGRESS_FILE="$TMP_DIR/.progress-log"
+FILE_NAME="scratch.${ext}"
+TARGET_FILE="$TMP_DIR/$FILE_NAME"
+
+mkdir -p "$SESSION_DIR"
+touch "$TARGET_FILE" "$HISTORY_FILE" "$PROGRESS_FILE"
+
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+cd "$TMP_DIR"
+
+if command -v bat >/dev/null 2>&1; then
+  PREVIEW_CMD="bat --style=numbers --color=always --paging=never '$TARGET_FILE' 2>/dev/null"
+else
+  PREVIEW_CMD="nl -ba '$TARGET_FILE' 2>/dev/null"
+fi
+
+SYS_PROMPT="You are in pic-scratch working in a transient temporary folder on a single file: ${FILE_NAME}. You have full tool access including bash (you can use curl or web tools if live info is needed). ALWAYS write the full requested output, code, or answer directly into ${FILE_NAME} using edit/write. Never put the main output only in your chat reply—keep your chat reply to a 1-line summary."
+
+run_pi_turn() {
+  local turn_num="$1"
+  local prompt="$2"
+  shift 2
+
+  python3 - "$turn_num" "$FILE_NAME" "$TARGET_FILE" "$SESSION_DIR" "$PROGRESS_FILE" "$SYS_PROMPT" "$prompt" "$use_nono" "$NONO_PROFILE" "$@" <<'PYEOF'
+import json
+import os
+import shutil
+import subprocess
+import sys
+import textwrap
+import time
+
+turn_num = int(sys.argv[1])
+file_name = sys.argv[2]
+target_file = sys.argv[3]
+session_dir = sys.argv[4]
+progress_file = sys.argv[5]
+sys_prompt = sys.argv[6]
+prompt = sys.argv[7]
+use_nono = sys.argv[8] == "1"
+nono_profile = sys.argv[9]
+extra_args = sys.argv[10:]
+
+cols = shutil.get_terminal_size((80, 24)).columns
+max_len = max(30, cols - 4)
+
+def trunc(s, n=max_len):
+    s = " ".join(s.split())
+    return (s[: n - 1] + "…") if len(s) > n else s
+
+cmd = []
+if use_nono:
+    cmd += ["nono", "run", "-s", "--allow-cwd", "--profile", nono_profile, "--"]
+cmd += ["pi", "-p", "--mode", "json", "--session-dir", session_dir]
+if turn_num == 1:
+    cmd += ["--append-system-prompt", sys_prompt]
+else:
+    cmd += ["--continue"]
+cmd += extra_args
+cmd.append(prompt)
+
+before_mtime = os.path.getmtime(target_file) if os.path.exists(target_file) else 0
+before_size = os.path.getsize(target_file) if os.path.exists(target_file) else 0
+
+start = time.time()
+last_render = 0.0
+status = "starting"
+thinking_buf = ""
+text_buf = ""
+tool_line = ""
+sub_turn = 0
+
+# Reserve 5 lines: 1 status + 3 thinking lines + 1 step line
+sys.stdout.write("\n\n\n\n\n")
+sys.stdout.flush()
+
+def wrap_thinking(buf, width):
+    clean = " ".join(buf.split())
+    if not clean:
+        return ["...", "", ""]
+    # Keep only enough tail text to fill 3 lines comfortably
+    tail = clean[-(width * 4):]
+    lines = textwrap.wrap(tail, width=width, break_long_words=True, break_on_hyphens=False)
+    lines = lines[-3:]
+    while len(lines) < 3:
+        lines.append("")
+    return lines
+
+def render(force=False):
+    global last_render
+    now = time.time()
+    if not force and (now - last_render) < 0.08:
+        return
+    last_render = now
+
+    elapsed = int(now - start)
+    think_w = max(24, cols - 9)
+    t1, t2, t3 = wrap_thinking(thinking_buf, think_w)
+
+    l1 = trunc(f"\033[36m[Turn {turn_num}.{sub_turn}] {status}\033[0m ({elapsed}s) • {file_name}")
+    l2 = f"\033[90mThink:\033[0m {t1}"
+    l3 = f"       {t2}"
+    l4 = f"       {t3}"
+    l5 = trunc(f"\033[90mStep :\033[0m {tool_line or (text_buf[-max_len:] if text_buf else 'waiting...')}")
+    sys.stdout.write(
+        f"\033[5A\r\033[2K{l1}\n\r\033[2K{l2}\n\r\033[2K{l3}\n\r\033[2K{l4}\n\r\033[2K{l5}\n"
+    )
+    sys.stdout.flush()
+
+render(force=True)
+
+proc = subprocess.Popen(
+    cmd,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    text=True,
+    bufsize=1,
+)
+
+for raw_line in proc.stdout:
+    raw_line = raw_line.strip()
+    if not raw_line:
+        continue
+    try:
+        ev = json.loads(raw_line)
+    except Exception:
+        continue
+
+    etype = ev.get("type")
+    if etype == "turn_start":
+        sub_turn += 1
+        status = "thinking"
+    elif etype == "message_update":
+        ame = ev.get("assistantMessageEvent") or {}
+        atype = ame.get("type")
+        if atype == "thinking_delta":
+            status = "thinking"
+            thinking_buf += ame.get("delta", "")
+        elif atype == "text_delta":
+            status = "responding"
+            text_buf += ame.get("delta", "")
+        elif atype == "toolcall_start":
+            status = "calling tool"
+            tool_line = f"calling {ame.get('toolName', 'tool')}..."
+    elif etype == "tool_execution_start":
+        tname = ev.get("toolName", "tool")
+        status = f"running {tname}"
+        args = ev.get("args") or {}
+        detail = args.get("command") or args.get("path") or ""
+        tool_line = f"{tname}: {detail}" if detail else tname
+    elif etype == "tool_execution_end":
+        status = "thinking"
+
+    render()
+
+rc = proc.wait()
+after_mtime = os.path.getmtime(target_file) if os.path.exists(target_file) else 0
+after_size = os.path.getsize(target_file) if os.path.exists(target_file) else 0
+
+# Fallback: if pi didn't write to scratch.<ext>, write its text response into scratch.<ext>
+if (after_mtime == before_mtime and after_size == before_size) and text_buf.strip():
+    with open(target_file, "w", encoding="utf-8") as f:
+        f.write(text_buf.strip() + "\n")
+
+elapsed = int(time.time() - start)
+status = "done" if rc == 0 else f"exit {rc}"
+render(force=True)
+
+summary = trunc(f"T{turn_num} ({elapsed}s) [{status}]: {prompt}", 90)
+with open(progress_file, "a", encoding="utf-8") as pf:
+    pf.write(summary + "\n")
+PYEOF
+}
+
+turn=0
+
+while true; do
+  hist_input=""
+  if [[ -s "$HISTORY_FILE" ]]; then
+    hist_input="$(tail -r "$HISTORY_FILE" 2>/dev/null || awk '{a[NR]=$0} END {for(i=NR;i>=1;i--) print a[i]}' "$HISTORY_FILE")"
+  fi
+
+  # 3-line progress pane in fzf header
+  progress_3lines=""
+  if [[ -s "$PROGRESS_FILE" ]]; then
+    progress_3lines="$(tail -n 3 "$PROGRESS_FILE")"
+  else
+    progress_3lines="Ready • Enter: send | Tab: edit history | quit: copy & exit"
+  fi
+
+  set +e
+  fzf_out="$(
+    print -r -- "$hist_input" | fzf \
+      --print-query \
+      --layout=reverse \
+      --border=rounded \
+      --prompt="pi ($FILE_NAME)> " \
+      --header="$progress_3lines" \
+      --bind="tab:replace-query" \
+      --preview="$PREVIEW_CMD" \
+      --preview-window="down:75%:wrap:border-top"
+  )"
+  fzf_rc=$?
+  set -e
+
+  # 130 = Esc / Ctrl-C
+  if (( fzf_rc == 130 )); then
+    break
+  fi
+
+  query="$(print -r -- "$fzf_out" | sed -n '1p')"
+  selected="$(print -r -- "$fzf_out" | sed -n '2p')"
+
+  trimmed="${query#"${query%%[![:space:]]*}"}"
+  trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+
+  if [[ "$trimmed" == "quit" || "$trimmed" == "exit" || "$trimmed" == ":q" ]]; then
+    break
+  fi
+
+  prompt="$trimmed"
+  if [[ -z "$prompt" ]]; then
+    prompt="$selected"
+  fi
+  if [[ -z "$prompt" ]]; then
+    continue
+  fi
+
+  print -r -- "$prompt" >> "$HISTORY_FILE"
+  (( turn += 1 ))
+
+  run_pi_turn "$turn" "$prompt" "${pi_model_args[@]}"
+done
+
+if [[ -s "$TARGET_FILE" ]]; then
+  pbcopy < "$TARGET_FILE"
+  line_count="$(wc -l < "$TARGET_FILE" | tr -d ' ')"
+  print -P "%F{green}Copied ${FILE_NAME} (${line_count} lines) to clipboard.%f"
+else
+  print -P "%F{yellow}${FILE_NAME} is empty; nothing copied to clipboard.%f"
+fi
