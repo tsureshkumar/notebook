@@ -1,6 +1,7 @@
 [mgr]
 # Make the right-hand preview pane wider (default is [1, 4, 3])
 ratio = [1, 3, 4]
+linemode = "size_and_count"
 
 [preview]
 max_width  = 2000
@@ -29,6 +30,4 @@ prepend_previewers = [
   # Rich media metadata via mediainfo.yazi
   { mime = "{audio,video,image}/*", run = "mediainfo" },
 ]
-
-linemode = "size_and_count"
 
