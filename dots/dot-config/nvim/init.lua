@@ -804,12 +804,18 @@ end, { nargs = "?", desc = "Open daily journal (default: today)" })
 vim.keymap.set("n", "<leader>jj", "<cmd>Journal<CR>", { desc = "Journal: Open today's entry" })
 
 local function configure_prose_buffer()
-    vim.opt_local.textwidth = 80
-    vim.opt_local.colorcolumn = "80"
+    if vim.bo.filetype == "markdown" then
+        vim.opt_local.textwidth = 0
+        vim.opt_local.colorcolumn = ""
+        vim.opt_local.formatoptions:remove("t")
+    else
+        vim.opt_local.textwidth = 80
+        vim.opt_local.colorcolumn = "80"
+        vim.opt_local.formatoptions:append("t")
+    end
     vim.opt_local.wrap = true
     vim.opt_local.linebreak = true
     vim.opt_local.breakindent = true
-    vim.opt_local.formatoptions:append("t")
     vim.opt_local.conceallevel = 2
     vim.opt_local.concealcursor = "nc"
 end

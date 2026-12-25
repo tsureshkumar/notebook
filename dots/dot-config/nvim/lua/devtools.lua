@@ -249,28 +249,22 @@ return {
                     },
                 },
             },
-            {
-                -- Make sure to set this up properly if you have lazy=true
-                'MeanderingProgrammer/render-markdown.nvim',
-                opts = {
-                    file_types = { "markdown", "Avante" },
-                    html = { enabled = false },
-                    latex = { enabled = false },
-                    yaml = { enabled = false },
-                },
-                ft = { "markdown", "Avante" },
-            },
+            'MeanderingProgrammer/render-markdown.nvim',
         },
     },
     {
         "MeanderingProgrammer/render-markdown.nvim",
         opts = {
-            file_types = { "markdown", "codecompanion" },
+            file_types = { "markdown", "Avante", "codecompanion" },
+            anti_conceal = { enabled = false },
             html = { enabled = false },
             latex = { enabled = false },
             yaml = { enabled = false },
+            pipe_table = {
+                cell = "trimmed",
+            },
         },
-        ft = { "markdown", "codecompanion" },
+        ft = { "markdown", "Avante", "codecompanion" },
     },
     {
         "olimorris/codecompanion.nvim",
