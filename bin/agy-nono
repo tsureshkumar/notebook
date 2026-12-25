@@ -1,0 +1,102 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+
+SCRIPT_DIR="${0:A:h}"
+REPO_ROOT="${SCRIPT_DIR:h}"
+PROFILE_DIR="${AGY_NONO_PROFILE_DIR:-$REPO_ROOT/dots/dot-config/nono/profiles}"
+DEFAULT_PROFILE="$PROFILE_DIR/agy-cwd.json"
+
+usage() {
+  cat <<'EOF'
+agy-nono - Run agy wrapped in a nono sandbox for the current directory
+
+Usage:
+  agy-nono [wrapper-options] [--] [agy-options...]
+
+Options:
+  -P, --profile <name|path>  Nono profile to use (default: agy-cwd.json)
+  --nono-verbose             Show nono banner/summary (default: silent -s)
+  --nono-flag <arg>          Pass an extra flag to nono run (repeatable)
+  --dry-run                  Print the resolved command without executing
+  -H, --help-cli             Show this help (use -h/--help for agy's own help)
+
+Examples:
+  agy-nono
+  agy-nono --dry-run
+  agy-nono --nono-verbose -- -p "Explain this repo"
+EOF
+}
+
+profile="$DEFAULT_PROFILE"
+nono_silent=1
+nono_extra_flags=()
+agy_args=()
+dry_run=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    -H|--help-cli)
+      usage
+      exit 0
+      ;;
+    -P|--profile)
+      if (( $# < 2 )); then
+        print -u2 "agy-nono: $1 requires an argument"
+        exit 2
+      fi
+      profile="$2"
+      shift 2
+      ;;
+    --profile=*)
+      profile="${1#*=}"
+      shift
+      ;;
+    --nono-verbose)
+      nono_silent=0
+      shift
+      ;;
+    --nono-flag)
+      if (( $# < 2 )); then
+        print -u2 "agy-nono: --nono-flag requires an argument"
+        exit 2
+      fi
+      nono_extra_flags+=("$2")
+      shift 2
+      ;;
+    --nono-flag=*)
+      nono_extra_flags+=("${1#*=}")
+      shift
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    --)
+      shift
+      agy_args+=("$@")
+      break
+      ;;
+    *)
+      agy_args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+cmd=(nono run)
+(( nono_silent )) && cmd+=(-s)
+cmd+=(--allow-cwd --profile "$profile")
+if (( ${#nono_extra_flags[@]} > 0 )); then
+  cmd+=("${nono_extra_flags[@]}")
+fi
+cmd+=(-- agy)
+if (( ${#agy_args[@]} > 0 )); then
+  cmd+=("${agy_args[@]}")
+fi
+
+if (( dry_run )); then
+  print -r -- "${(q-)cmd[@]}"
+  exit 0
+fi
+
+exec "${cmd[@]}"

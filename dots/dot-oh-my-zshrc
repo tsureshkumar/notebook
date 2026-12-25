@@ -158,6 +158,13 @@ if [[ -x "$HOME/my/notebook/bin/pi-cli" ]]; then
   alias pigt='pi-cli --glow-tui'
 fi
 
+# agy-nono: nono-sandboxed agy wrapper for the current directory
+if [[ -x "$HOME/my/notebook/bin/agy-nono" ]]; then
+  function agy-nono() {
+    "$HOME/my/notebook/bin/agy-nono" "$@"
+  }
+fi
+
 # Smart directory movement with zoxide + fzf
 if [[ -f "$HOME/my/notebook/dots/dot-config/zsh/smart-cd.zsh" ]]; then
   source "$HOME/my/notebook/dots/dot-config/zsh/smart-cd.zsh"

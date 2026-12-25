@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "agy-cwd",
+    "version": "1.0.0",
+    "description": "Locked down: only current working directory + ~/.gemini, with network access"
+  },
+  "extends": "default",
+  "workdir": {
+    "access": "readwrite"
+  },
+  "filesystem": {
+    "allow": [
+      "$HOME/.gemini"
+    ],
+    "read": [
+      "$HOME/.local/share/mise"
+    ]
+  },
+  "network": {
+    "block": false
+  }
+}
